@@ -1,6 +1,6 @@
 // 法官房间里的发言快捷条（纯函数，有单测）：谁在发言，快捷条上有哪些按钮，点了之后记到他座位上。
 import { sayOf, seatOf } from './model.js'
-import { TARGET_TAGS, addTargetTag, toggleTag } from './board.js'
+import { TARGET_TAGS, addTargetTag, dayNotes, toggleTag } from './board.js'
 
 const SPEECH_PHASES = ['day_speech', 'sheriff_speech']
 const IDLE_TAG = '划水'
@@ -19,7 +19,8 @@ export function roomSpeaker(snapshot) {
 
 /**
  * 发言快捷条。「站 X / 踩 X」里的 X 是我标了「他说自己是什么」的座位（一般就是对跳的那两个），最多三个；
- * 一个都没标时是「站边… / 踩人…」，点了再去点座位。没人发言返回 null。
+ * 一个都没标时是「站边…」。「踩人… / 认好人…」一直都在，点了去座位面板里连着选几个号码。
+ * record 是这一天已经给他记了什么（同一种标记合成一条，写的那句话原样），什么都没记是 null。没人发言返回 null。
  */
 export function speechDock(note, day, speaker) {
   if (!speaker) return null
@@ -29,23 +30,25 @@ export function speechDock(note, day, speaker) {
     if (no !== speaker && seatOf(note, no).claim) targets.push(no)
   }
   const chips = []
-  for (const kind of ['stand', 'step']) {
-    if (!targets.length) {
-      chips.push({ kind, target: 0, label: kind === 'stand' ? '站边…' : '踩人…', on: false })
-    }
-    for (const target of targets) {
-      chips.push({ kind, target, label: `${TARGET_TAGS[kind]} ${target} 号`, on: tags.includes(`${TARGET_TAGS[kind]} ${target}`) })
-    }
-  }
+  const quick = (kind) => targets.map((target) => ({
+    kind, target, label: `${TARGET_TAGS[kind]} ${target} 号`, on: tags.includes(`${TARGET_TAGS[kind]} ${target}`),
+  }))
+  if (targets.length) chips.push(...quick('stand'))
+  else chips.push({ kind: 'stand', target: 0, label: '站边…', on: false })
+  chips.push(...quick('step'))
+  chips.push({ kind: 'step', target: 0, label: '踩人…', on: false })
+  chips.push({ kind: 'vouch', target: 0, label: '认好人…', on: false })
   chips.push({ kind: 'claim', target: 0, label: '跳身份', on: false })
   chips.push({ kind: 'idle', target: 0, label: IDLE_TAG, on: tags.includes(IDLE_TAG) })
   chips.push({ kind: 'text', target: 0, label: '+ 写一句', on: false })
-  return { no: speaker, title: `${speaker} 号正在发言`, chips }
+  const mine = dayNotes(note, day).find((item) => item.no === speaker)
+  const record = mine ? { tags: mine.tags, text: mine.text } : null
+  return { no: speaker, title: `${speaker} 号正在发言`, chips, record }
 }
 
 /**
  * 点快捷条上的一个按钮。能直接记下的（站 X、踩 X、划水）返回新笔记；
- * 要再点座位或要打字的（站边…、踩人…、跳身份、写一句）返回 null，由页面打开发言人的面板继续。
+ * 要再点座位或要打字的（站边…、踩人…、认好人…、跳身份、写一句）返回 null，由页面打开发言人的面板继续。
  */
 export function applyDockChip(note, day, speaker, chip) {
   if (chip.kind === 'idle') return toggleTag(note, day, speaker, IDLE_TAG)

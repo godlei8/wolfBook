@@ -5,7 +5,7 @@
 import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
 import { addDay, dayOf } from '../utils/notes/model.js'
 import {
-  addTargetTag, daySummary, markPanel, seatCards, setGuess, setJudgment, setSayText,
+  addTargetTag, dayNotes, daySummary, markPanel, seatCards, setGuess, setJudgment, setSayText,
   toggleClaim, toggleOut, togglePeace, toggleSheriff, toggleTag, wolfPit,
 } from '../utils/notes/board.js'
 import { electionSection, entryView, finishEntry, pickTarget, restAbstain, startEntry, toggleVoter, voteView } from '../utils/notes/votes.js'
@@ -29,7 +29,7 @@ const instance = getCurrentInstance()
 const tab = ref('seats')
 const day = ref(props.today || props.note.days || 1)
 const selected = ref(0)
-// 点了「站边 / 踩人 / 报金水 / 报查杀」，等再点一个座位
+// 点了「站边 / 踩人 / 认好人 / 报金水 / 报查杀」，正在选号码（可以连着点几个，点「好了」收起）
 const pending = ref('')
 // 正在记票（两步）
 const entry = ref(null)
@@ -51,6 +51,8 @@ const cards = computed(() => seatCards(props.note, day.value, {
   selected: selected.value, speaking: props.speaking, me: props.me, names: props.names, avatars: props.avatars,
 }))
 const pit = computed(() => wolfPit(props.note))
+// 座位盘下面：这一天每个人记了什么（写的那句话完整显示）
+const notesToday = computed(() => dayNotes(props.note, day.value))
 const judgment = computed(() => dayOf(props.note, day.value).judgment)
 const summary = computed(() => daySummary(props.note, day.value, { room: props.room }))
 const panel = computed(() => (selected.value ? markPanel(props.note, selected.value, day.value, pending.value, { room: props.room }) : null))
@@ -113,9 +115,9 @@ function switchTab(value) {
 }
 
 function tapSeat(no) {
+  // 选号码时点一个记一个、再点取消，不收起：一次发言踩了好几个人也能接着点
   if (pending.value && selected.value) {
     update(addTargetTag(props.note, day.value, selected.value, pending.value, no))
-    pending.value = ''
     return
   }
   editing.value = null
@@ -170,7 +172,7 @@ function tapDock(chip) {
   // 要再点座位或打字的：打开发言人的面板接着做
   day.value = dockDay.value
   selected.value = props.speaking
-  pending.value = chip.kind === 'stand' || chip.kind === 'step' ? chip.kind : ''
+  pending.value = ['stand', 'step', 'vouch'].includes(chip.kind) ? chip.kind : ''
   editing.value = chip.kind === 'text' ? { kind: 'say', value: markPanel(props.note, props.speaking, dockDay.value).text } : null
 }
 
@@ -314,6 +316,26 @@ function finish() {
           </view>
         </view>
 
+        <!-- 这一天每个人记了什么：同一种标记合成一条，写的那句话完整显示；点一行打开他的面板 -->
+        <view v-if="notesToday.length" class="nb-said">
+          <text class="nb-label">第 {{ day }} 天的发言</text>
+          <view
+            v-for="item in notesToday"
+            :key="item.no"
+            class="nb-said__row"
+            :class="{ 'nb-said__row--on': selected === item.no }"
+            @tap="tapSeat(item.no)"
+          >
+            <text class="nb-said__no serif">{{ item.no }}</text>
+            <view class="nb-said__body">
+              <view v-if="item.tags.length" class="nb-said__tags">
+                <text v-for="tag in item.tags" :key="tag.text" class="nb-mark" :class="`nb-mark--${tag.tone}`">{{ tag.text }}</text>
+              </view>
+              <text v-if="item.text" class="nb-said-text">{{ item.text }}</text>
+            </view>
+          </view>
+        </view>
+
         <view class="nb-pit">
           <text class="nb-muted">我的狼坑</text>
           <text v-for="seat in pit.seats" :key="seat.no" class="nb-pit__seat" :class="{ 'nb-pit__seat--gone': seat.gone }">{{ seat.no }}{{ seat.gone ? ' 已出局' : '' }}</text>
@@ -345,7 +367,14 @@ function finish() {
         <view v-if="dock" class="nb-dock">
           <view class="nb-dock__head">
             <text class="nb-dock__title serif">{{ dock.title }}</text>
-            <text v-if="dockWrite" class="nb-chip nb-chip--dashed" @tap="tapDock(dockWrite)">{{ dockWrite.label }}</text>
+            <text v-if="dockWrite" class="nb-chip nb-chip--dashed" @tap="tapDock(dockWrite)">{{ dock.record && dock.record.text ? '改那句话' : dockWrite.label }}</text>
+          </view>
+          <!-- 已经给他记了什么：一眼看得到，不用点开座位 -->
+          <view v-if="dock.record" class="nb-dock__record">
+            <view v-if="dock.record.tags.length" class="nb-said__tags">
+              <text v-for="tag in dock.record.tags" :key="tag.text" class="nb-mark" :class="`nb-mark--${tag.tone}`">{{ tag.text }}</text>
+            </view>
+            <text v-if="dock.record.text" class="nb-said-text" @tap="tapDock(dockWrite)">{{ dock.record.text }}</text>
           </view>
           <view class="nb-chips">
             <text
@@ -475,11 +504,11 @@ function finish() {
 
     <!-- 点座位的面板：点了马上生效 -->
     <view v-if="panel && !entryScreen" class="nb-panel">
-      <!-- 点了站边 / 踩人 / 报金水 / 报查杀：直接在面板里选号码，不用滚回上面点座位 -->
+      <!-- 点了站边 / 踩人 / 认好人 / 报金水 / 报查杀：直接在面板里选号码，可以连着点几个，点「好了」收起 -->
       <block v-if="panel.picker">
         <view class="nb-panel__head">
           <text class="nb-panel__no serif">{{ panel.picker.title }}</text>
-          <text class="nb-panel__hint">点一个号码</text>
+          <text class="nb-panel__hint">{{ panel.picker.hint }}</text>
         </view>
         <view class="nb-targets">
           <view
@@ -494,7 +523,7 @@ function finish() {
             <text v-else class="nb-av__num">{{ seat.no }}</text>
           </view>
         </view>
-        <text class="nb-status__item nb-status__item--back" @tap="pending = ''">不选了</text>
+        <text class="nb-status__item nb-status__item--close" @tap="pending = ''">好了</text>
       </block>
       <block v-else>
       <view class="nb-panel__head">
@@ -557,7 +586,7 @@ function finish() {
         />
         <text class="nb-chip nb-chip--on" @tap="saveEdit">记下</text>
       </view>
-      <text v-else-if="panel.text" class="nb-panel__text">{{ panel.text }}</text>
+      <text v-else-if="panel.text" class="nb-said-text nb-said-text--panel" @tap="tapAction({ kind: 'text' })">{{ panel.text }}</text>
 
       <view v-if="panel.status.length" class="nb-status">
         <text
@@ -919,6 +948,89 @@ function finish() {
   border-color: var(--camp-wolf);
   background: var(--camp-wolf);
   color: var(--ink);
+}
+
+.nb-mark--vouch {
+  border-color: var(--camp-villager);
+  background: var(--camp-villager);
+  color: var(--ink);
+}
+
+.nb-mark--idle {
+  border-style: dashed;
+  color: var(--text-2);
+}
+
+.nb-mark--note {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+/* 写的那句话：左边一道金线，字比别的说明大一号、亮一档，一眼能看到 */
+.nb-said-text {
+  display: block;
+  padding: 10rpx 16rpx;
+  border-left: 6rpx solid var(--gold);
+  border-radius: 0 12rpx 12rpx 0;
+  background: rgba(242, 179, 61, 0.1);
+  font-size: 28rpx;
+  line-height: 1.5;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.nb-said-text--panel {
+  font-size: 30rpx;
+}
+
+.nb-said {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.nb-said__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid var(--line);
+  background: var(--panel-sunk);
+}
+
+.nb-said__row--on {
+  border-color: var(--moon);
+}
+
+.nb-said__no {
+  flex-shrink: 0;
+  width: 48rpx;
+  font-size: 34rpx;
+  font-weight: 900;
+  line-height: 44rpx;
+  color: var(--text);
+  text-align: center;
+}
+
+.nb-said__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.nb-said__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.nb-dock__record {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
 }
 
 .nb-mark--more {
@@ -1532,12 +1644,6 @@ function finish() {
   text-align: right;
 }
 
-.nb-panel__text {
-  font-size: 26rpx;
-  line-height: 1.5;
-  color: var(--text-soft);
-}
-
 .nb-label {
   font-size: 24rpx;
   color: var(--text-2);
@@ -1656,11 +1762,6 @@ function finish() {
   background: var(--text);
   color: var(--ink);
   font-weight: 700;
-}
-
-.nb-status__item--back {
-  flex: none;
-  height: 72rpx;
 }
 
 .nb-status__item--close {

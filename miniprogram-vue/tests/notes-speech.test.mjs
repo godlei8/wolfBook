@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createNote, sayOf } from '../src/utils/notes/model.js'
-import { markPanel, toggleClaim } from '../src/utils/notes/board.js'
+import { markPanel, setSayText, toggleClaim } from '../src/utils/notes/board.js'
 import { applyDockChip, roomSpeaker, speechDock } from '../src/utils/notes/speech.js'
 import { createNoteSaver } from '../src/utils/notes/saver.js'
 
@@ -23,7 +23,7 @@ test('theDockOffersTheSeatsIMarkedAsClaimingSomething', () => {
   let note = toggleClaim(toggleClaim(fresh(), 3, '预言家'), 9, '预言家')
   const dock = speechDock(note, 2, 4)
   assert.equal(dock.title, '4 号正在发言')
-  assert.deepEqual(dock.chips.map((chip) => chip.label), ['站 3 号', '站 9 号', '踩 3 号', '踩 9 号', '跳身份', '划水', '+ 写一句'])
+  assert.deepEqual(dock.chips.map((chip) => chip.label), ['站 3 号', '站 9 号', '踩 3 号', '踩 9 号', '踩人…', '认好人…', '跳身份', '划水', '+ 写一句'], '踩别人、认好人随时能点，能选几个')
   note = applyDockChip(note, 2, 4, dock.chips[1])
   note = applyDockChip(note, 2, 4, dock.chips[2])
   assert.deepEqual(sayOf(note, 2, 4).tags, ['站 9', '踩 3'])
@@ -31,17 +31,20 @@ test('theDockOffersTheSeatsIMarkedAsClaimingSomething', () => {
   note = applyDockChip(note, 2, 4, speechDock(note, 2, 4).chips.find((chip) => chip.kind === 'idle'))
   assert.deepEqual(sayOf(note, 2, 4).tags, ['站 9', '踩 3', '划水'])
   assert.equal(speechDock(note, 2, 0), null, '没人发言就没有快捷条')
+  note = setSayText(note, 2, 4, '说 3 号是悍跳')
+  assert.deepEqual(speechDock(note, 2, 4).record, { tags: [{ text: '站 9', tone: 'stand' }, { text: '踩 3', tone: 'step' }, { text: '划水', tone: 'idle' }], text: '说 3 号是悍跳' }, '快捷条上直接看到给他记了什么')
+  assert.equal(speechDock(fresh(), 2, 4).record, null)
 })
 
 test('theDockDoesNotOfferTheSpeakerHimself', () => {
   const note = toggleClaim(toggleClaim(fresh(), 3, '预言家'), 9, '预言家')
-  assert.deepEqual(speechDock(note, 1, 9).chips.map((chip) => chip.label), ['站 3 号', '踩 3 号', '跳身份', '划水', '+ 写一句'])
+  assert.deepEqual(speechDock(note, 1, 9).chips.map((chip) => chip.label), ['站 3 号', '踩 3 号', '踩人…', '认好人…', '跳身份', '划水', '+ 写一句'])
 })
 
 test('withNoClaimsYetTheDockAsksToPickASeat', () => {
   const dock = speechDock(fresh(), 1, 4)
   assert.deepEqual(dock.chips.map((chip) => [chip.kind, chip.label, chip.target]), [
-    ['stand', '站边…', 0], ['step', '踩人…', 0], ['claim', '跳身份', 0], ['idle', '划水', 0], ['text', '+ 写一句', 0],
+    ['stand', '站边…', 0], ['step', '踩人…', 0], ['vouch', '认好人…', 0], ['claim', '跳身份', 0], ['idle', '划水', 0], ['text', '+ 写一句', 0],
   ])
   assert.equal(applyDockChip(fresh(), 1, 4, dock.chips[0]), null, '要再点座位的，交给页面去选')
   assert.equal(applyDockChip(fresh(), 1, 4, dock.chips[2]), null)

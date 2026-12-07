@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createNote, dayOf, sayOf, seatOf } from '../src/utils/notes/model.js'
 import {
-  addTargetTag, daySummary, markPanel, seatCards, setGuess, setJudgment, setSayText,
+  addTargetTag, dayNotes, daySummary, markPanel, seatCards, setGuess, setJudgment, setSayText,
   toggleClaim, toggleOut, togglePeace, toggleSheriff, toggleTag, wolfPit,
 } from '../src/utils/notes/board.js'
 
@@ -89,7 +89,7 @@ test('markPanelShowsWhatIsOnForTheSeat', () => {
   assert.deepEqual(panel.claims.filter((item) => item.on).map((item) => item.value), ['预言家'])
   assert.deepEqual(panel.claims.map((item) => item.value), ['预言家', '女巫', '猎人', '白痴', '平民'], '能跳的身份跟板子走')
   assert.deepEqual(panel.tags, ['查杀 3'])
-  assert.deepEqual(panel.actions.map((item) => item.label), ['站边', '踩人', '报金水', '报查杀', '划水', '+ 写一句'])
+  assert.deepEqual(panel.actions.map((item) => item.label), ['站边', '踩人', '认好人', '报金水', '报查杀', '划水', '+ 写一句'])
   assert.deepEqual(panel.status.map((item) => [item.kind, item.label, item.on]), [
     ['night', '夜里出局', false], ['exile', '被放逐', false], ['shot', '被带走', false], ['boom', '自爆', false], ['sheriff', '当警长', true],
   ])
@@ -139,8 +139,14 @@ test('marksOnASeatAreShortColouredChips', () => {
   assert.deepEqual(card(note, 4).marks, [{ text: '站9', tone: 'stand' }])
   note = addTargetTag(note, 1, 4, 'step', 3)
   assert.deepEqual(card(note, 4).marks, [{ text: '站9', tone: 'stand' }, { text: '踩3', tone: 'step' }])
+  note = addTargetTag(note, 1, 4, 'step', 5)
+  assert.deepEqual(card(note, 4).marks, [{ text: '站9', tone: 'stand' }, { text: '踩3·5', tone: 'step' }], '踩了几个人合成一格')
   note = toggleTag(note, 1, 4, '划水')
   assert.deepEqual(card(note, 4).marks, [{ text: '站9', tone: 'stand' }, { text: '+2', tone: 'more' }])
+  const vouch = addTargetTag(addTargetTag(fresh(), 1, 7, 'vouch', 2), 1, 7, 'vouch', 11)
+  assert.deepEqual(card(vouch, 7).marks, [{ text: '好2·11', tone: 'vouch' }], '认好人也能认几个')
+  const many = addTargetTag(vouch, 1, 7, 'vouch', 5)
+  assert.deepEqual(card(many, 7).marks, [{ text: '好2·5…', tone: 'vouch' }], '三个以上号码块上只放最小的两个，全部的在下面的发言列表里')
   let seer = addTargetTag(addTargetTag(fresh(), 1, 3, 'gold', 5), 1, 3, 'kill', 12)
   assert.deepEqual(card(seer, 3).marks, [{ text: '金5', tone: 'gold' }, { text: '杀12', tone: 'kill' }])
   seer = setSayText(toggleTag(fresh(), 1, 6, '划水'), 1, 6, '一直在跟票')
@@ -197,6 +203,30 @@ test('afterStandOrStepYouPickTheSeatRightInThePanel', () => {
   assert.deepEqual(markPanel(note, 4, 1, 'stand').picker.seats.filter((seat) => seat.on).map((seat) => seat.no), [3], '已经记过的那个亮着，再点一次取消')
   assert.deepEqual(markPanel(note, 4, 1, 'step').picker.seats.filter((seat) => seat.on), [], '站和踩分开记')
   assert.equal(markPanel(note, 4, 1, 'kill').picker.title, '4 号查杀谁')
+  assert.equal(markPanel(note, 4, 1, 'vouch').picker.title, '4 号认谁是好人')
+})
+
+test('thePickerTakesSeveralSeatsInARow', () => {
+  // 踩了几个人、认了几个好人：选号码那一排点一个记一个，不会自己收起，点「好了」才收
+  let note = addTargetTag(fresh(), 1, 4, 'step', 3)
+  assert.equal(markPanel(note, 4, 1, 'step').picker.hint, '已选 3 号，可以接着点')
+  note = addTargetTag(addTargetTag(note, 1, 4, 'step', 8), 1, 4, 'step', 11)
+  assert.equal(markPanel(note, 4, 1, 'step').picker.hint, '已选 3、8、11 号，可以接着点')
+  assert.equal(markPanel(fresh(), 4, 1, 'step').picker.hint, '可以点多个，再点一次取消')
+})
+
+test('dayNotesListWhatEachSeatSaidThatDay', () => {
+  // 座位盘下面列出这一天每个人记了什么：同一种标记合成一条，写的那句话完整显示
+  let note = addTargetTag(addTargetTag(fresh(), 1, 4, 'step', 3), 1, 4, 'step', 8)
+  note = addTargetTag(addTargetTag(note, 1, 4, 'vouch', 11), 1, 4, 'vouch', 2)
+  note = setSayText(toggleTag(note, 1, 6, '划水'), 1, 6, '一直在跟票，不像预言家')
+  note = addTargetTag(note, 2, 9, 'stand', 4)
+  assert.deepEqual(dayNotes(note, 1), [
+    { no: 4, tags: [{ text: '踩 3、8', tone: 'step' }, { text: '认好 2、11', tone: 'vouch' }], text: '' },
+    { no: 6, tags: [{ text: '划水', tone: 'idle' }], text: '一直在跟票，不像预言家' },
+  ])
+  assert.deepEqual(dayNotes(note, 2).map((item) => item.no), [9], '只列这一天的')
+  assert.deepEqual(dayNotes(fresh(), 1), [])
 })
 
 test('pastDaysDoNotClaimTodaysSheriff', () => {

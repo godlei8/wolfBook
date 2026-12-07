@@ -9,12 +9,16 @@ export const GUESS_OPTIONS = [
   { value: 'god', label: '神职', short: '神' },
 ]
 export const DEFAULT_CLAIMS = ['预言家', '女巫', '猎人', '守卫', '白痴', '平民']
-// 要再点一个座位才记得下来的标记：谁站谁、谁踩谁、谁给谁金水、谁查杀谁
-export const TARGET_TAGS = { stand: '站', step: '踩', gold: '金水', kill: '查杀' }
-const PENDING_VERB = { stand: '站谁', step: '踩谁', gold: '给谁金水', kill: '查杀谁' }
+// 要再点座位才记得下来的标记：谁站谁、谁踩谁、谁认谁是好人、谁给谁金水、谁查杀谁（都能点好几个）
+export const TARGET_TAGS = { stand: '站', step: '踩', vouch: '好', gold: '金水', kill: '查杀' }
+const PENDING_VERB = { stand: '站谁', step: '踩谁', vouch: '认谁是好人', gold: '给谁金水', kill: '查杀谁' }
+const ACTION_LABEL = { stand: '站边', step: '踩人', vouch: '认好人', gold: '报金水', kill: '报查杀' }
 const IDLE_TAG = '划水'
-// 号码块上的小格：带目标的标记缩成一个字加座位号，各有各的颜色
-const MARK_SHORT = [['站 ', '站', 'stand'], ['踩 ', '踩', 'step'], ['金水 ', '金', 'gold'], ['查杀 ', '杀', 'kill']]
+// 带目标的标记：[标记前缀, 号码块上的一个字, 颜色, 发言列表里的说法]
+const MARK_SHORT = [
+  ['站 ', '站', 'stand', '站'], ['踩 ', '踩', 'step', '踩'], ['好 ', '好', 'vouch', '认好'],
+  ['金水 ', '金', 'gold', '金水'], ['查杀 ', '杀', 'kill', '查杀'],
+]
 const MAX_MARKS = 2
 
 const seatsText = (list) => list.map((no) => `${no} 号`).join('、')
@@ -114,16 +118,34 @@ function sayLine(say) {
   return [...say.tags, say.text].filter(Boolean).join(' · ')
 }
 
-function markOf(tag) {
-  for (const [prefix, short, tone] of MARK_SHORT) {
-    if (tag.startsWith(prefix)) return { text: short + tag.slice(prefix.length), tone }
+// 同一种带目标的标记合成一组（踩了 3、5 号是一组，号码从小到大），按第一次出现的先后排；其他标记各自一组
+function groupTags(tags) {
+  const groups = []
+  for (const tag of tags) {
+    const kind = MARK_SHORT.find(([prefix]) => tag.startsWith(prefix))
+    if (!kind) {
+      groups.push({ tone: tag === IDLE_TAG ? 'idle' : 'plain', text: tag, seats: [] })
+      continue
+    }
+    const [prefix, short, tone, word] = kind
+    let group = groups.find((item) => item.tone === tone && item.seats.length)
+    if (!group) {
+      group = { tone, short, word, seats: [] }
+      groups.push(group)
+    }
+    group.seats.push(tag.slice(prefix.length))
   }
-  return { text: tag, tone: tag === IDLE_TAG ? 'idle' : 'plain' }
+  for (const group of groups) group.seats.sort((a, b) => Number(a) - Number(b))
+  return groups
 }
 
-// 号码块上最多两格；放不下时留第一格，其余收成「+N」。写了一句话的多一格「注」
+// 号码块上最多两格（踩了几个人合成一格「踩3·5」，三个以上只放前两个加「…」）；放不下时留第一格，其余收成「+N」。
+// 写了一句话的多一格「注」
+const MARK_SEATS = 2
 function seatMarks(say) {
-  const all = say.tags.map(markOf)
+  const all = groupTags(say.tags).map((group) => (group.seats.length
+    ? { text: group.short + group.seats.slice(0, MARK_SEATS).join('·') + (group.seats.length > MARK_SEATS ? '…' : ''), tone: group.tone }
+    : { text: group.text, tone: group.tone }))
   if (say.text) all.push({ text: '注', tone: 'note' })
   if (all.length <= MAX_MARKS) return all
   return [all[0], { text: `+${all.length - 1}`, tone: 'more' }]
@@ -195,6 +217,23 @@ export function daySummary(note, day, { room = false } = {}) {
   return { text: parts.join(' · '), nightMissing, peace, canPeace: !room && !dead.length }
 }
 
+/**
+ * 这一天每个人记了什么（座位盘下面那一列）：同一种标记合成一条（「踩 3、8」），写的那句话原样给出。
+ * 什么都没记的座位不列。
+ */
+export function dayNotes(note, day) {
+  const list = []
+  for (let no = 1; no <= note.playerCount; no += 1) {
+    const say = sayOf(note, day, no)
+    if (!say.tags.length && !say.text) continue
+    const tags = groupTags(say.tags).map((group) => (group.seats.length
+      ? { text: `${group.word} ${group.seats.join('、')}`, tone: group.tone }
+      : { text: group.text, tone: group.tone }))
+    list.push({ no, tags, text: say.text })
+  }
+  return list
+}
+
 /** 我的狼坑：座位上标成狼的那几个，自动汇总；知道板子有几狼时说还差几个。 */
 export function wolfPit(note) {
   const seats = []
@@ -213,8 +252,9 @@ export function wolfPit(note) {
 }
 
 /**
- * 点一个座位弹出的面板。pending 是「点了站边 / 踩人 / 报金水 / 报查杀，还在等再点一个座位」。
- * 等着选人时（picker）面板里直接给一排号码（所有座位，包括他自己）：边框颜色是我标的，出局的变淡，已经记过的亮着。
+ * 点一个座位弹出的面板。pending 是「点了站边 / 踩人 / 认好人 / 报金水 / 报查杀，正在选号码」。
+ * 选号码时（picker）面板里直接给一排号码（所有座位，包括他自己）：边框颜色是我标的，出局的变淡，已经记过的亮着；
+ * 点一个记一个、再点取消，可以连着点好几个，hint 说已经选了谁。
  * 面杀时最下面一排是状态：夜里出局 / 被放逐 / 被带走 / 自爆 / 当警长，记在正在看的这一天。
  * 法官房间里（room）出局和警长是自动记的，面板上没有那一排状态按钮。
  */
@@ -235,7 +275,9 @@ export function markPanel(note, no, day, pending = '', { room = false } = {}) {
         on: say.tags.includes(`${TARGET_TAGS[pending]} ${other}`),
       })
     }
-    picker = { title: `${no} 号${PENDING_VERB[pending]}`, seats }
+    const picked = seats.filter((item) => item.on).map((item) => item.no)
+    const hint = picked.length ? `已选 ${picked.join('、')} 号，可以接着点` : '可以点多个，再点一次取消'
+    picker = { title: `${no} 号${PENDING_VERB[pending]}`, hint, seats }
   }
   return {
     no,
@@ -251,7 +293,7 @@ export function markPanel(note, no, day, pending = '', { room = false } = {}) {
     text: say.text,
     actions: [
       ...Object.keys(TARGET_TAGS).map((kind) => ({
-        kind, label: { stand: '站边', step: '踩人', gold: '报金水', kill: '报查杀' }[kind], on: pending === kind,
+        kind, label: ACTION_LABEL[kind], on: pending === kind,
       })),
       { kind: 'idle', label: IDLE_TAG, on: say.tags.includes(IDLE_TAG) },
       { kind: 'text', label: '+ 写一句', on: false },
