@@ -289,7 +289,7 @@ function finish() {
               'nb-seat--named': room,
               'nb-seat--blank': card.blank,
               'nb-seat--gone': card.gone,
-              'nb-seat--ring': card.selected || card.speaking,
+              'nb-seat--ring': card.selected || (card.speaking && !selected),
             }]"
             @tap="tapSeat(card.no)"
           >
@@ -316,6 +316,25 @@ function finish() {
           </view>
         </view>
 
+        <!-- 房间里有人发言时的快捷条：紧跟座位盘，发言时不用往下翻 -->
+        <view v-if="dock" class="nb-dock">
+          <view class="nb-dock__head">
+            <text class="nb-dock__title serif">{{ dock.title }}</text>
+            <text v-if="dockWrite" class="nb-chip nb-chip--dashed" @tap="tapDock(dockWrite)">{{ dock.record && dock.record.text ? '改那句话' : dockWrite.label }}</text>
+          </view>
+          <!-- 记过的标记写在下面的按钮上；这里只放写的那句话 -->
+          <text v-if="dock.record && dock.record.text" class="nb-said-text" @tap="tapDock(dockWrite)">{{ dock.record.text }}</text>
+          <view class="nb-chips">
+            <text
+              v-for="chip in dockChips"
+              :key="chip.label"
+              class="nb-chip"
+              :class="{ 'nb-chip--on': chip.on }"
+              @tap="tapDock(chip)"
+            >{{ chip.label }}</text>
+          </view>
+        </view>
+
         <!-- 这一天每个人记了什么：同一种标记合成一条，写的那句话完整显示；点一行打开他的面板 -->
         <text v-if="notesToday.length" class="nb-label">第 {{ day }} 天的发言</text>
         <view v-if="notesToday.length" class="nb-said">
@@ -337,7 +356,7 @@ function finish() {
         </view>
 
         <view class="nb-pit">
-          <text class="nb-muted">我的狼坑</text>
+          <text class="nb-pit__label">我的狼坑</text>
           <text v-for="seat in pit.seats" :key="seat.no" class="nb-pit__seat" :class="{ 'nb-pit__seat--gone': seat.gone }">{{ seat.no }}{{ seat.gone ? ' 已出局' : '' }}</text>
           <text class="nb-muted">{{ pit.text }}</text>
         </view>
@@ -362,29 +381,6 @@ function finish() {
           <text class="nb-judgment__label">第 {{ day }} 天我的判断 · 点这里{{ judgment ? '改' : '写' }}</text>
           <text v-if="judgment" class="nb-judgment__text">{{ judgment }}</text>
           <text v-else class="nb-muted">这一天打完，你觉得谁是狼、为什么。</text>
-        </view>
-
-        <view v-if="dock" class="nb-dock">
-          <view class="nb-dock__head">
-            <text class="nb-dock__title serif">{{ dock.title }}</text>
-            <text v-if="dockWrite" class="nb-chip nb-chip--dashed" @tap="tapDock(dockWrite)">{{ dock.record && dock.record.text ? '改那句话' : dockWrite.label }}</text>
-          </view>
-          <!-- 已经给他记了什么：一眼看得到，不用点开座位 -->
-          <view v-if="dock.record" class="nb-dock__record">
-            <view v-if="dock.record.tags.length" class="nb-said__tags">
-              <text v-for="tag in dock.record.tags" :key="tag.text" class="nb-mark" :class="`nb-mark--${tag.tone}`">{{ tag.text }}</text>
-            </view>
-            <text v-if="dock.record.text" class="nb-said-text" @tap="tapDock(dockWrite)">{{ dock.record.text }}</text>
-          </view>
-          <view class="nb-chips">
-            <text
-              v-for="chip in dockChips"
-              :key="chip.label"
-              class="nb-chip"
-              :class="{ 'nb-chip--on': chip.on }"
-              @tap="tapDock(chip)"
-            >{{ chip.label }}</text>
-          </view>
         </view>
 
         <!-- 面板打开时垫高，被挡住的座位能滚上来 -->
@@ -508,7 +504,7 @@ function finish() {
       <block v-if="panel.picker">
         <view class="nb-panel__head">
           <text class="nb-panel__no serif">{{ panel.picker.title }}</text>
-          <text class="nb-panel__hint">{{ panel.picker.hint }}</text>
+          <text class="nb-panel__hint nb-panel__hint--live">{{ panel.picker.hint }}</text>
         </view>
         <view class="nb-targets">
           <view
@@ -583,6 +579,7 @@ function finish() {
       </view>
       <text v-else-if="panel.text" class="nb-said-text nb-said-text--panel" @tap="tapAction({ kind: 'text' })">{{ panel.text }}</text>
 
+      <text v-if="panel.status.length" class="nb-label">出局 / 警长</text>
       <view v-if="panel.status.length" class="nb-status">
         <text
           v-for="item in panel.status"
@@ -605,7 +602,8 @@ function finish() {
   --nb-god-bg: #3d331a;
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  /* 一块一块之间 28（间距刻度「组与组」）：页签 / 昨夜一行 / 座位盘 / 发言 / 狼坑 / 判断 / 快捷条 */
+  gap: 28rpx;
 }
 
 .nb-top {
@@ -743,6 +741,20 @@ function finish() {
 /* 法官房间里多一行头像和昵称 */
 .nb-seat--named {
   height: 194rpx;
+  /* 左右少 4，头像放大到 40 后「12 + 头像 + 猜测小方块」一行还放得下 */
+  padding-left: 10rpx;
+  padding-right: 10rpx;
+}
+
+.nb-seat--named .nb-seat__who {
+  gap: 4rpx;
+}
+
+.nb-seat--named .nb-seat__avatar {
+  width: 40rpx;
+  height: 40rpx;
+  box-sizing: border-box;
+  border: 2rpx solid var(--ink);
 }
 
 .nb-seat--blank {
@@ -979,7 +991,8 @@ function finish() {
 
 /* 发言列表是一整块，里面一人一行，行之间一道细线 */
 .nb-said {
-  margin-top: -8rpx;
+  /* 贴着上面的「第 N 天的发言」小标题：28 - 12 = 16 */
+  margin-top: -12rpx;
   padding: 0 20rpx;
   border-radius: 24rpx;
   background: var(--panel-sunk);
@@ -1027,12 +1040,6 @@ function finish() {
   gap: 8rpx;
 }
 
-.nb-dock__record {
-  display: flex;
-  flex-direction: column;
-  gap: 10rpx;
-}
-
 .nb-mark--more {
   border-style: dashed;
   font-weight: 400;
@@ -1049,6 +1056,12 @@ function finish() {
   align-items: center;
   flex-wrap: wrap;
   gap: 12rpx 16rpx;
+}
+
+.nb-pit__label {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--text-soft);
 }
 
 .nb-pit__seat {
@@ -1150,10 +1163,10 @@ function finish() {
   background: var(--panel-sunk);
   border: 3rpx solid var(--moon);
   border-radius: 28rpx;
-  padding: 16rpx 20rpx 20rpx;
+  padding: 20rpx 24rpx 24rpx;
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 16rpx;
 }
 
 .nb-dock__head {
@@ -1605,7 +1618,7 @@ function finish() {
   max-height: 78vh;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 24rpx 32rpx calc(env(safe-area-inset-bottom) + 24rpx);
+  padding: 24rpx 40rpx calc(env(safe-area-inset-bottom) + 24rpx);
   background: var(--panel);
   border-top: 4rpx solid var(--ink);
   border-radius: 48rpx 48rpx 0 0;
@@ -1640,8 +1653,13 @@ function finish() {
 
 .nb-panel__hint {
   font-size: 24rpx;
-  color: var(--moon);
+  color: var(--text-3);
   text-align: right;
+}
+
+/* 选号码时「已选 3、8 号」是跟着点击变的，留月光青 */
+.nb-panel__hint--live {
+  color: var(--moon);
 }
 
 .nb-label {
@@ -1710,29 +1728,6 @@ function finish() {
   gap: 16rpx;
 }
 
-/* 座位面板里的按钮比外面矮一档，面板少挡一点座位 */
-.nb-panel .nb-chips {
-  gap: 12rpx;
-}
-
-.nb-panel .nb-chip {
-  height: 64rpx;
-  padding: 0 22rpx;
-  border-radius: 32rpx;
-  font-size: 26rpx;
-}
-
-.nb-panel .nb-status__item {
-  height: 68rpx;
-  border-radius: 24rpx;
-  font-size: 24rpx;
-}
-
-.nb-panel .nb-status__item--close {
-  height: 76rpx;
-  font-size: 28rpx;
-}
-
 .nb-status {
   margin-top: 8rpx;
   display: flex;
@@ -1783,8 +1778,27 @@ function finish() {
   font-size: 26rpx;
 }
 
+/* 面板里分组：每个小标题上面多 16（加上 gap 12 = 组间 28），标题和它那排按钮之间只有 gap 12 */
+.nb-panel .nb-label {
+  margin-top: 16rpx;
+}
+
+/* 出局 / 警长那排和上面的按钮同一族（胶囊、按字宽），不再五等分挤字 */
+.nb-panel .nb-status {
+  margin-top: 0;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.nb-panel .nb-status .nb-status__item {
+  flex: none;
+  padding: 0 18rpx;
+  border-radius: 32rpx;
+}
+
 .nb-panel .nb-status__item--close {
   height: 80rpx;
+  margin-top: 16rpx;
   font-size: 28rpx;
 }
 

@@ -110,7 +110,7 @@ function buttonClass(button) {
         <text class="jn-panel__label">今晚</text>
         <view v-for="row in rows" :key="row.role" class="jn-tonight__row">
           <text class="jn-tonight__role">{{ row.role }}</text>
-          <text class="jn-tonight__seats">{{ row.seats.join(' ') }} 号</text>
+          <text class="jn-tonight__seats">{{ row.seats.join('、') }} 号</text>
           <text class="jn-tonight__state">{{ row.state }}</text>
         </view>
         <text v-if="alert" class="jd-alert">{{ alert }}</text>
@@ -152,7 +152,10 @@ function buttonClass(button) {
         <block v-else-if="panel.kind === 'seer' || panel.kind === 'psychic'">
           <view class="jn-panel__row">
             <text class="jn-panel__label">查验</text>
-            <text class="jn-panel__value">{{ panel.result || '点一个座位，再点查验' }}</text>
+            <text
+              class="jn-panel__value"
+              :class="[panel.result ? 'jn-panel__value--big' : '', panel.resultTone ? `jn-panel__value--${panel.resultTone}` : '']"
+            >{{ panel.result || '点一个座位，再点查验' }}</text>
           </view>
         </block>
         <block v-else-if="panel.kind === 'guard'">
@@ -178,7 +181,7 @@ function buttonClass(button) {
             <text class="jn-panel__value">{{ snapshot.currentStep ? snapshot.currentStep.line : '' }}</text>
           </view>
         </block>
-        <text v-if="panel.done" class="jn-panel__done">{{ panel.done }}</text>
+        <text v-if="panel.done && !panel.result" class="jn-panel__done">{{ panel.done }}</text>
         <view class="jn-buttons">
           <view
             v-for="button in panel.buttons"
@@ -233,15 +236,17 @@ function buttonClass(button) {
 }
 
 .jn-tonight__seats {
-  width: 120rpx;
+  /* 四只两位数的狼「9、10、11、12 号」一行放得下，「号」不单独折到下一行 */
+  width: 200rpx;
   flex-shrink: 0;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: var(--text-3);
 }
 
 .jn-tonight__state {
   flex: 1;
   font-size: 24rpx;
+  line-height: 1.5;
   color: var(--text-soft);
 }
 
@@ -278,6 +283,12 @@ function buttonClass(button) {
   font-size: 30rpx;
   color: var(--text);
   font-weight: 700;
+}
+
+.jn-panel__value--big {
+  font-family: var(--serif);
+  font-size: 44rpx;
+  line-height: 1.2;
 }
 
 .jn-panel__value--ok {

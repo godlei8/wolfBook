@@ -160,6 +160,18 @@ def main():
             taken.add(name)
             mark(f"shot:{name}")
 
+        def shot_when(name, page, kicker, timeout=8000):
+            # 等中间卡片上出现这一阶段的小标题再截（按阶段轮询会晚一拍，截到下一个画面）；等不到这次就不截，下次同阶段再试
+            if name in taken:
+                return
+            try:
+                page.locator(".nt-scene__kicker", has_text=kicker).first.wait_for(state="visible", timeout=timeout)
+            except Exception:
+                mark(f"miss:{name}")
+                return
+            page.wait_for_timeout(400)
+            shot(name, page)
+
         last_key = None
         deadline = time.time() + 40 * 60
         while time.time() < deadline:
@@ -189,26 +201,42 @@ def main():
                 elif phase == "sheriff_signup":
                     shot("27-上警报名", phone("平民"), 3000)
                 elif phase == "sheriff_speech":
-                    shot("28-警上发言", phone("女巫"), 2000)
+                    shot_when("28-警上发言", phone("女巫"), "警上发言")
                 elif phase == "sheriff_vote":
-                    shot("29-警长投票", phone("平民"), 4000)
+                    shot_when("29-警长投票", phone("平民"), "警长")
                 elif phase == "day_announce":
                     shot("30-天亮公布", seer, 2500)
                 elif phase == "day_speech":
                     shot("31-白天发言", seer, 2500)
                     if day == 2:
-                        log_page = phone("平民")
-                        log_page.get_by_text("记录", exact=True).first.click()
-                        shot("33-对局记录-按天看", log_page, 1500)
-                        log_page.get_by_text("按人看", exact=True).first.click()
-                        shot("34-对局记录-按人看", log_page, 1200)
-                        open_room(log_page, room_id)
+                        # 对局中只有法官顶栏有「记录」；玩家看的是「笔记」（公开信息自动记在里面）
+                        judge.get_by_text("记录", exact=True).first.click()
+                        shot("33-对局记录-按天看", judge, 1500)
+                        judge.get_by_text("按人看", exact=True).first.click()
+                        shot("34-对局记录-按人看", judge, 1200)
+                        open_room(judge, room_id)
+                        note_page = phone("平民")
+                        note_page.get_by_text("笔记", exact=True).first.click()
+                        shot("37-房间里的笔记", note_page, 1500)
+                        try:
+                            # 发言快捷条上记一笔（划水），快捷条里显示已记的；再点开一个座位看面板
+                            note_page.locator(".nb-dock .nb-chip").get_by_text("划水", exact=True).first.click()
+                            shot("38-房间笔记-快捷条记了一笔", note_page, 1200)
+                            # 点开 12 号并标成狼：看两位数号码 + 头像 + 猜测小方块一行放不放得下，面板打开时只圈点开的座位
+                            note_page.locator(".nb-seat").nth(11).click()
+                            note_page.wait_for_timeout(800)
+                            note_page.locator(".nb-panel .nb-guess").get_by_text("狼人", exact=True).first.click()
+                            shot("39-房间笔记-座位面板", note_page, 1500)
+                        except Exception as error:  # 截图辅助，失败不影响整局
+                            print("note shots skipped:", error, flush=True)
+                        open_room(note_page, room_id)
                 elif phase == "exile_vote":
-                    shot("32-放逐投票", seer, 6000)
+                    shot_when("32-放逐投票", seer, "放逐投票")
                 elif phase == "vote_result":
-                    shot("35-票型公布", seer, 1500)
+                    shot_when("35-票型公布", seer, "票型")
                 elif phase == "skill_pending":
-                    shot("36-遗言", seer, 2000)
+                    # 出局待办先是技能询问（只有本人看到），遗言公开：等到卡片上是「遗言」再截
+                    shot_when("36-遗言", seer, "遗言", 20000)
             time.sleep(1)
 
         mark("game:finished")

@@ -208,6 +208,8 @@ export function nightPanel(snapshot, selection = 0) {
     return {
       kind,
       result,
+      // 查验结果按好坏上色（只在本人面板里）
+      resultTone: info.checkedSeat ? (info.checkResult === '狼人' ? 'wolf' : 'ok') : '',
       done,
       buttons: done ? [] : [targetButton('check', '查验', selection)],
     }

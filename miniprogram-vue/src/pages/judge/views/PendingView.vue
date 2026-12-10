@@ -106,14 +106,12 @@ function tapButton(button) {
 
     <view class="nt-gutter nt-game__area" :style="gameAreaStyle(bar)">
       <view class="nt-panel nt-game__panel">
+        <!-- 「等待出局玩家确认」「X 号留遗言」这类主句在中间卡片和标题行里已经有了，面板从明细开始 -->
         <block v-if="panel.kind === 'waiting'">
-          <text class="nt-game__lead">{{ panel.title }}</text>
           <text v-if="news" class="jv-news">{{ news }}</text>
           <text class="nt-game__hint">出局的玩家在自己手机上处理，超时当作不发动。</text>
-          <text v-if="panel.detail" class="nt-game__hint">{{ panel.detail }}</text>
         </block>
         <block v-else>
-          <text class="nt-game__lead">{{ panel.title }}</text>
           <text v-if="news" class="jv-news">{{ news }}</text>
           <text v-if="panel.needsTarget" class="nt-game__hint">点两侧的座位选人，再点下面的按钮。</text>
           <text v-if="panel.hint" class="nt-game__hint">{{ panel.hint }}</text>
@@ -136,7 +134,6 @@ function tapButton(button) {
 /* 今天白天的公开事件（决斗、自爆、开枪、殉情），遗言和接着发言时还看得到 */
 .jv-news {
   display: block;
-  margin-top: 14rpx;
   padding: 14rpx 20rpx;
   border-radius: 18rpx;
   background: var(--panel-sunk);

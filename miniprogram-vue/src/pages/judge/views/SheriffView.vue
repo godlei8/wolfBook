@@ -131,16 +131,17 @@ function vote() {
           </view>
         </block>
         <block v-else-if="panel.stage === 'speech'">
-          <text class="nt-game__lead">{{ panel.speakerSeat ? `${panel.speakerSeat} 号${snapshot.speech && snapshot.speech.pk ? ' PK 发言' : '警上发言'}` : '警上发言' }}</text>
-          <text class="nt-game__hint">警上：{{ panel.candidates.join('、') || '无' }} 号。警上的人可以退水。</text>
+          <!-- 谁在发言、警上有谁在中间卡片里，面板只放你能做什么 -->
+          <text v-if="panel.canWithdraw" class="nt-game__hint">警上的人可以退水。</text>
+          <text v-else-if="!panel.isSpeaker" class="nt-game__hint">听警上的人发言。</text>
           <view v-if="panel.canWithdraw || panel.isSpeaker" class="nt-game__buttons">
             <view v-if="panel.isSpeaker" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
             <view v-if="panel.canWithdraw" class="nt-btn nt-btn--ghost nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="send({ withdraw: true })">退水</view>
           </view>
         </block>
         <block v-else>
-          <text class="nt-game__lead">{{ panel.stage === 'pk' ? '警长 PK 投票' : '警长投票' }}</text>
-          <text class="nt-game__hint">{{ panel.progress }}{{ panel.voted ? ` · 你投了 ${panel.myVote} 号` : '' }}</text>
+          <!-- 阶段名在标题行、进度在中间卡片里 -->
+          <text v-if="panel.voted" class="nt-game__hint">你投了 {{ panel.myVote }} 号</text>
           <text v-if="!panel.canVote" class="nt-game__hint">{{ panel.reason }}</text>
           <view v-if="panel.canVote" class="nt-game__buttons">
             <view class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="vote">

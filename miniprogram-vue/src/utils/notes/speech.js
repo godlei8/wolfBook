@@ -5,6 +5,7 @@ import { TARGET_TAGS, addTargetTag, dayNotes, toggleTag } from './board.js'
 const SPEECH_PHASES = ['day_speech', 'sheriff_speech']
 const IDLE_TAG = '划水'
 const MAX_TARGETS = 3
+const PICKED_WORD = { stand: '站', step: '踩', vouch: '认好' }
 
 /** 房间里现在谁在说话：白天发言、警上发言（含 PK 发言）的当前发言人，或者正在留遗言的人。只读公开字段。 */
 export function roomSpeaker(snapshot) {
@@ -19,7 +20,7 @@ export function roomSpeaker(snapshot) {
 
 /**
  * 发言快捷条。「站 X / 踩 X」里的 X 是我标了「他说自己是什么」的座位（一般就是对跳的那两个），最多三个；
- * 一个都没标时是「站边…」。「踩人… / 认好人…」一直都在，点了去座位面板里连着选几个号码。
+ * 一个都没标时是「站边…」。「踩人… / 认好人…」一直都在，点了去座位面板里连着选几个号码；记过的号码写在这几个按钮上（「踩 3、8」）。
  * record 是这一天已经给他记了什么（同一种标记合成一条，写的那句话原样），什么都没记是 null。没人发言返回 null。
  */
 export function speechDock(note, day, speaker) {
@@ -33,11 +34,21 @@ export function speechDock(note, day, speaker) {
   const quick = (kind) => targets.map((target) => ({
     kind, target, label: `${TARGET_TAGS[kind]} ${target} 号`, on: tags.includes(`${TARGET_TAGS[kind]} ${target}`),
   }))
+  // 记过的号码直接写在「站边… / 踩人… / 认好人…」上（「踩 3、8」，和座位面板一样）；快捷按钮上已经亮着的号码不再重复
+  const picked = (kind, label) => {
+    const seats = tags
+      .filter((tag) => tag.startsWith(`${TARGET_TAGS[kind]} `))
+      .map((tag) => Number(tag.slice(TARGET_TAGS[kind].length + 1)))
+      .filter((no) => !targets.includes(no) || kind === 'vouch')
+    return seats.length
+      ? { kind, target: 0, label: `${PICKED_WORD[kind]} ${seats.join('、')}`, on: true }
+      : { kind, target: 0, label, on: false }
+  }
   if (targets.length) chips.push(...quick('stand'))
-  else chips.push({ kind: 'stand', target: 0, label: '站边…', on: false })
+  else chips.push(picked('stand', '站边…'))
   chips.push(...quick('step'))
-  chips.push({ kind: 'step', target: 0, label: '踩人…', on: false })
-  chips.push({ kind: 'vouch', target: 0, label: '认好人…', on: false })
+  chips.push(picked('step', '踩人…'))
+  chips.push(picked('vouch', '认好人…'))
   chips.push({ kind: 'claim', target: 0, label: '跳身份', on: false })
   chips.push({ kind: 'idle', target: 0, label: IDLE_TAG, on: tags.includes(IDLE_TAG) })
   chips.push({ kind: 'text', target: 0, label: '+ 写一句', on: false })

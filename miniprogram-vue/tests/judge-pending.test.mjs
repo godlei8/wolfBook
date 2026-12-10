@@ -12,11 +12,13 @@ test('villagerOnlyConfirms', () => {
   assert.equal(panel.kind, 'skill_ask')
   assert.equal(panel.needsTarget, false)
   assert.deepEqual(panel.buttons.map((button) => [button.decision, button.label]), [['skip', '确认']])
+  assert.equal(panel.hint, '点确认继续，到点也会自动继续。', '只有一个「确认」时说清楚点了会怎样')
 })
 
 test('hunterChoosesToShootThenPicksATarget', () => {
   const ask = pendingPanel(room({ seatNo: 2 }, { kind: 'skill_ask', seatNo: 2, options: ['use', 'skip'] }))
   assert.deepEqual(ask.buttons.map((button) => [button.decision, button.label]), [['use', '发动技能'], ['skip', '不发动']])
+  assert.equal(ask.hint, '到点不选当作不发动。')
   const shot = pendingPanel(room({ seatNo: 2 }, { kind: 'hunter_shot', seatNo: 2, options: ['use', 'skip'] }), 4)
   assert.equal(shot.needsTarget, true)
   assert.deepEqual(shot.targets, [1, 3, 4], '活人，不含自己')

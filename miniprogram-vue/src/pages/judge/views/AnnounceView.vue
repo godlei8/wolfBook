@@ -89,7 +89,8 @@ function choose(option) {
 
     <view class="nt-gutter nt-game__area" :style="gameAreaStyle(bar)">
       <view class="nt-panel nt-game__panel">
-        <text class="nt-game__lead">{{ panel.sheriffSeat ? `天亮了 · 警长 ${panel.sheriffSeat} 号` : '天亮了' }}</text>
+        <!-- 「天亮了」在标题行、昨夜结果在中间卡片里，有公告时公告已经说了谁当选，面板不再重复 -->
+        <text v-if="panel.sheriffSeat && !panel.announcement" class="nt-game__lead">警长 {{ panel.sheriffSeat }} 号</text>
         <text v-if="panel.announcement" class="nt-game__hint">{{ panel.announcement }}</text>
         <view v-if="panel.canChooseOrder" class="ja-order">
           <view

@@ -52,6 +52,8 @@ export function pendingPanel(snapshot, selection = 0) {
     needsTarget: false,
     targets: [],
     deadline: pending.deadline || null,
+    // 出局技能询问超时当作不发动（00-通用流程）；面板上只有按钮时说清楚点了 / 不点会怎样
+    hint: canUse ? '到点不选当作不发动。' : '点确认继续，到点也会自动继续。',
     buttons: canUse
       ? [{ decision: 'use', label: '发动技能', target: null, disabled: false }, { decision: 'skip', label: '不发动', target: null, disabled: false }]
       : [{ decision: 'skip', label: '确认', target: null, disabled: false }],

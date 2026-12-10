@@ -99,15 +99,6 @@ function vote(targetSeatNo) {
             <text class="nt-scene__kicker">票型</text>
             <text class="nt-scene__title">{{ verdict }}</text>
             <text v-if="outcome.martyrText" class="nt-scene__text">{{ outcome.martyrText }}</text>
-            <view class="jv-tallies">
-              <view v-for="tally in outcome.tallies" :key="tally.targetSeatNo" class="jv-tally">
-                <view class="jv-tally__head">
-                  <text class="jv-tally__target">{{ tally.targetSeatNo }} 号</text>
-                  <text class="jv-tally__weight">{{ tally.weight }} 票</text>
-                </view>
-                <text class="jv-tally__voters">← {{ tally.voters }}</text>
-              </view>
-            </view>
           </block>
         </view>
       </view>
@@ -136,7 +127,8 @@ function vote(targetSeatNo) {
         </block>
         <block v-else-if="!result">
           <text class="nt-game__lead">{{ panel.stage === 'pk' ? 'PK 投票：只能投平票的人' : '投出你怀疑的人' }}</text>
-          <text class="nt-game__hint">{{ panel.progress }}{{ panel.mine ? ` · ${panel.mine}` : '' }}</text>
+          <!-- 进度在中间卡片里 -->
+          <text v-if="panel.mine" class="nt-game__hint">{{ panel.mine }}</text>
           <text v-if="!panel.canVote" class="nt-game__hint">{{ panel.reason }}</text>
           <view v-if="panel.canVote" class="nt-game__buttons">
             <view class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="picked && vote(picked)">
@@ -146,10 +138,19 @@ function vote(targetSeatNo) {
           </view>
         </block>
         <block v-else>
-          <text class="nt-game__lead">{{ verdict }}</text>
-          <text v-if="outcome.martyrText" class="nt-game__lead">{{ outcome.martyrText }}</text>
-          <text class="nt-game__hint">弃票：{{ outcome.abstain || '无' }}</text>
-          <text class="nt-game__hint">座位左上角是得票数（警长 1.5 票）。{{ clock.seconds > 0 ? `${clock.seconds} 秒后自动继续` : '马上继续' }}</text>
+          <!-- 结论在中间卡片里，面板只放明细：每个被投的人一行（得票 / 投票人），再是弃票 -->
+          <view class="jv-tallies">
+            <view v-for="tally in outcome.tallies" :key="tally.targetSeatNo" class="jv-tally">
+              <text class="jv-tally__target">{{ tally.targetSeatNo }} 号</text>
+              <text class="jv-tally__voters">← {{ tally.voters }}</text>
+              <text class="jv-tally__weight">{{ tally.weight }} 票</text>
+            </view>
+            <view class="jv-tally jv-tally--abstain">
+              <text class="jv-tally__target">弃票</text>
+              <text class="jv-tally__voters">{{ outcome.abstain || '无' }}</text>
+            </view>
+          </view>
+          <text class="nt-game__hint jv-next">座位左上角是得票数（警长 1.5 票）。{{ clock.seconds > 0 ? `${clock.seconds} 秒后自动继续` : '马上继续' }}</text>
         </block>
       </view>
     </view>
@@ -231,42 +232,60 @@ function vote(targetSeatNo) {
 }
 
 .jv-tallies {
-  align-self: stretch;
   display: flex;
   flex-direction: column;
-  gap: 14rpx;
-  max-height: 60%;
-  overflow-y: auto;
+  gap: 16rpx;
 }
 
+/* 一行：被投的人 · 投票人（可折行）· 票数 */
 .jv-tally {
-  padding: 12rpx 16rpx;
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+  padding: 16rpx 20rpx;
   border-radius: 16rpx;
-  background: rgba(7, 6, 10, 0.55);
+  background: var(--panel-raised);
   text-align: left;
 }
 
-.jv-tally__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
 .jv-tally__target {
+  flex-shrink: 0;
+  width: 80rpx;
   font-family: var(--serif);
   font-size: 30rpx;
   font-weight: 900;
   color: var(--gold);
 }
 
+.jv-tally__voters {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
 .jv-tally__weight {
+  flex-shrink: 0;
   font-size: 24rpx;
   font-weight: 700;
   color: var(--text);
 }
 
-.jv-tally__voters {
-  font-size: 22rpx;
-  color: var(--text-2);
+.jv-tally--abstain {
+  background: none;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.jv-tally--abstain .jv-tally__target {
+  font-family: inherit;
+  font-size: 24rpx;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+.jv-next {
+  margin-top: auto;
 }
 </style>

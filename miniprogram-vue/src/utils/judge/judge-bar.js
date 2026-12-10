@@ -118,7 +118,7 @@ function nightRanking(snapshot, board) {
   return { orderOf: (role) => ranks.get(role) || 99, current: ranks.get(currentName) || 0 }
 }
 
-/** 今晚每个角色做了什么：「刀口 5 号 · 1→5 2→?」（刀口在前，折行只折在刀的人之间）「救 5 号」「还没轮到」。 */
+/** 今晚每个角色做了什么：「刀口 5 号 · 1→5，2→?」（刀口在前，刀的人之间用逗号隔开，免得连成一串数字）「救 5 号」「还没轮到」。 */
 export function tonightRows(snapshot, board = null) {
   if (!snapshot?.judgeViewer) return []
   const bySeat = latestBySeat(tonight(snapshot))
@@ -139,7 +139,7 @@ export function tonightRows(snapshot, board = null) {
       if (!action) return `${seat}→?`
       return actionCode(action) === 'kill' && action.targetSeatNo ? `${seat}→${action.targetSeatNo}` : `${seat}→空刀`
     })
-    rows.push({ role: '狼人', seats: wolves, state: `刀口 ${knifeText(knives, wolves)} · ${picks.join(' ')}` })
+    rows.push({ role: '狼人', seats: wolves, state: `刀口 ${knifeText(knives, wolves)} · ${picks.join('，')}` })
   }
 
   // 狼美人刀完单独一行魅惑（只写魅惑，她的刀已经在狼人那一行）

@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createNote, sayOf } from '../src/utils/notes/model.js'
-import { markPanel, setSayText, toggleClaim } from '../src/utils/notes/board.js'
+import { addTargetTag, markPanel, setSayText, toggleClaim } from '../src/utils/notes/board.js'
 import { applyDockChip, roomSpeaker, speechDock } from '../src/utils/notes/speech.js'
 import { createNoteSaver } from '../src/utils/notes/saver.js'
 
+const markStep = (note, day, no, target) => addTargetTag(note, day, no, 'step', target)
+const markVouch = (note, day, no, target) => addTargetTag(note, day, no, 'vouch', target)
 const fresh = () => createNote({ sessionId: 's1', boardMode: 'custom', boardName: 'x', playerCount: 12, now: '2026-11-16T12:00:00.000Z' })
 
 test('roomSpeakerIsWhoeverIsTalkingNow', () => {
@@ -34,6 +36,22 @@ test('theDockOffersTheSeatsIMarkedAsClaimingSomething', () => {
   note = setSayText(note, 2, 4, '说 3 号是悍跳')
   assert.deepEqual(speechDock(note, 2, 4).record, { tags: [{ text: '站 9', tone: 'stand' }, { text: '踩 3', tone: 'step' }, { text: '划水', tone: 'idle' }], text: '说 3 号是悍跳' }, '快捷条上直接看到给他记了什么')
   assert.equal(speechDock(fresh(), 2, 4).record, null)
+})
+
+test('theDockWritesWhatWasPickedOnItsButtons', () => {
+  // 记过的直接写在按钮上（和座位面板一样），快捷条不再另起一行列标记；快捷按钮已经亮着的号码不在「踩人…」上重复
+  let note = toggleClaim(toggleClaim(fresh(), 3, '预言家'), 9, '预言家')
+  note = applyDockChip(note, 2, 4, speechDock(note, 2, 4).chips.find((chip) => chip.kind === 'step' && chip.target === 3))
+  note = markStep(note, 2, 4, 8)
+  note = markVouch(note, 2, 4, 2)
+  note = markVouch(note, 2, 4, 11)
+  const chips = speechDock(note, 2, 4).chips
+  assert.deepEqual(chips.filter((chip) => chip.on).map((chip) => chip.label), ['踩 3 号', '踩 8', '认好 2、11'])
+  // 没人跳身份时站边记过也写在按钮上
+  let plain = applyDockChip(fresh(), 1, 4, { kind: 'stand', target: 9 })
+  assert.deepEqual(speechDock(plain, 1, 4).chips.slice(0, 1).map((chip) => [chip.kind, chip.label, chip.on, chip.target]), [['stand', '站 9', true, 0]])
+  plain = applyDockChip(fresh(), 1, 4, { kind: 'step', target: 5 })
+  assert.equal(speechDock(plain, 1, 4).chips.find((chip) => chip.kind === 'step').label, '踩 5')
 })
 
 test('theDockDoesNotOfferTheSpeakerHimself', () => {

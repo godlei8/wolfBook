@@ -158,7 +158,7 @@ function streamAsk(payload, handlers = {}) {
         }
 
         if (parsed.event === 'error') {
-          const message = parsed.data?.message || 'AI 回复失败，请稍后再试'
+          const message = parsed.data?.message || '回复失败，请稍后再试'
           if (isAuthErrorCode(parsed.data?.code)) {
             clearAuthState()
           }

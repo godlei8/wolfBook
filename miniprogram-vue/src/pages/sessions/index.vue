@@ -70,29 +70,27 @@ onShow(() => {
     <NavBar wordmark="NOTES" />
 
     <view class="nt-gutter sx-head">
-      <text class="nt-title">对局笔记</text>
-      <view class="nt-btn nt-btn--gold sx-new" @tap="createSession">✎ 记一局</view>
+      <view class="sx-head__row">
+        <text class="nt-title">对局笔记</text>
+        <view class="nt-btn nt-btn--gold sx-new" @tap="createSession">✎ 记一局</view>
+      </view>
+      <text class="nt-meta">在座位上点一点：你猜他是什么、他跳了什么、每天票怎么投的，一眼看全场。</text>
     </view>
 
     <view class="nt-gutter nt-stack sx-body">
-      <text class="nt-meta">在座位上点一点：你猜他是什么、他跳了什么、每天票怎么投的，一眼看全场。</text>
-
       <view v-if="!sessions.length" class="nt-empty">还没有对局笔记。点右上方的「记一局」开始。</view>
 
+      <!-- 一张卡三行：板子名（删除放在右边、不抢眼）· 人数 / 记到第几天 / 更新时间 · 最近一条 -->
       <view v-for="item in sessions" :key="item.sessionId" class="nt-ink sx-card" @tap="openSession(item)">
         <view class="sx-card__top">
-          <view class="sx-card__tags">
-            <text class="nt-tag">{{ item.playerCount }} 人局</text>
-            <text class="nt-tag">{{ item.countText }}</text>
-          </view>
+          <text class="sx-card__name serif">{{ item.boardName || '未命名对局' }}</text>
           <text class="sx-card__remove" @tap.stop="removeSession(item.sessionId)">删除</text>
         </view>
-        <text class="sx-card__name serif">{{ item.boardName || '未命名对局' }}</text>
+        <text class="nt-meta">{{ item.playerCount }} 人局 · {{ item.countText }} · {{ item.updateLabel }}</text>
         <view class="sx-card__preview">
           <text class="sx-card__label">{{ item.latestTypeLabel }}</text>
           <text class="sx-card__text">{{ item.latestPreview }}</text>
         </view>
-        <text class="nt-meta">最近更新 {{ item.updateLabel }}</text>
       </view>
     </view>
     <NtDialogHost />
@@ -103,66 +101,77 @@ onShow(() => {
 .sx-head {
   padding-top: 8rpx;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8rpx;
+}
+
+.sx-head__row {
+  width: 100%;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24rpx;
 }
 
+/* 页头到第一个区块 32（四个 tab 页同一个值） */
 .sx-body {
-  margin-top: 12rpx;
+  margin-top: 32rpx;
 }
 
 .sx-card {
-  padding: 32rpx;
+  padding: 28rpx 32rpx;
   display: flex;
   flex-direction: column;
-  gap: 18rpx;
+  gap: 12rpx;
 }
 
 .sx-card__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.sx-card__tags {
-  display: flex;
-  gap: 12rpx;
-}
-
-.sx-card__remove {
-  color: var(--text-3);
-  font-size: 26rpx;
-  padding: 8rpx 0 8rpx 20rpx;
+  gap: 16rpx;
 }
 
 .sx-card__name {
-  font-size: 40rpx;
+  flex: 1;
+  min-width: 0;
+  font-size: 36rpx;
   font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sx-card__remove {
+  flex-shrink: 0;
+  color: var(--text-4);
+  font-size: 24rpx;
+  padding: 8rpx 0 8rpx 20rpx;
 }
 
 .sx-card__preview {
-  padding: 22rpx 24rpx;
-  border-radius: 24rpx;
-  background: var(--panel-raised);
   display: flex;
-  flex-direction: column;
-  gap: 8rpx;
+  align-items: baseline;
+  gap: 16rpx;
 }
 
 .sx-card__label {
+  flex-shrink: 0;
   color: var(--gold);
   font-size: 24rpx;
   font-weight: 700;
 }
 
 .sx-card__text {
+  flex: 1;
+  min-width: 0;
   color: var(--text-soft);
   font-size: 28rpx;
-  line-height: 1.7;
+  line-height: 1.6;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 1;
   overflow: hidden;
 }
 

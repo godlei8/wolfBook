@@ -84,7 +84,7 @@ onShow(() => {
       <text class="nt-meta">{{ roles.length }} 个角色 · {{ artCount }} 张已上立绘</text>
     </view>
 
-    <view v-if="world" class="nt-gutter">
+    <view v-if="world" class="nt-gutter rl-world-wrap">
       <view class="nt-ink rl-world" @tap="openWorld">
         <image class="rl-world__bg" :src="world.coverImage || moonScene" mode="aspectFill" webp />
         <view class="rl-world__shade" />
@@ -196,10 +196,14 @@ onShow(() => {
   font-size: 26rpx;
   line-height: 1.7;
 }
+/* 页头到第一个区块 32（四个 tab 页同一个值） */
+.rl-world-wrap {
+  margin-top: 32rpx;
+}
+
 .rl-world {
   position: relative;
   height: 220rpx;
-  margin-bottom: 8rpx;
   overflow: hidden;
   display: flex;
   align-items: flex-end;

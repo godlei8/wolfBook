@@ -248,7 +248,7 @@ async function loadMessages(sessionId = activeSessionId.value) {
 
 async function loadAll() {
   if (!storage.getAuthToken()) {
-    loadError.value = '请先登录后再使用 AI 助手'
+    loadError.value = '请先登录后再问'
     uni.showToast({ title: '请先登录', icon: 'none' })
     return
   }
@@ -259,8 +259,8 @@ async function loadAll() {
   try {
     await Promise.all([loadBootstrap(), loadSessionList()])
   } catch (error) {
-    loadError.value = error instanceof Error && error.message ? error.message : 'AI 助手加载失败'
-    uni.showToast({ title: 'AI 助手加载失败', icon: 'none' })
+    loadError.value = error instanceof Error && error.message ? error.message : '加载失败，请稍后再试'
+    uni.showToast({ title: '加载失败，请稍后再试', icon: 'none' })
   } finally {
     loading.value = false
   }
@@ -535,7 +535,7 @@ onUnload(() => {
                       <view class="chat-wait__dot chat-wait__dot--3" />
                     </view>
                   </view>
-                  <text v-if="waitSeconds >= 8" class="chat-wait__hint">已等 {{ waitSeconds }} 秒，模型在组织语言，马上就好</text>
+                  <text v-if="waitSeconds >= 8" class="chat-wait__hint">已等 {{ waitSeconds }} 秒，正在组织语言，马上就好</text>
                 </view>
               </view>
               <view v-else class="chat-bubble">

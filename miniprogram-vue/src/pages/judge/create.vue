@@ -262,6 +262,44 @@ onLoad((options) => {
         </view>
 
         <view class="nt-panel">
+          <view class="jc-moderow">
+            <text class="nt-h2">法官模式</text>
+            <view class="jc-seg">
+              <view
+                v-for="item in modeRow.options"
+                :key="item.value"
+                class="jc-seg__item"
+                :class="{ 'jc-seg__item--on': item.on, 'jc-seg__item--off': item.disabled }"
+                @tap="chooseMode(item.value)"
+              >{{ item.label }}</view>
+            </view>
+          </view>
+          <text class="jc-hint">{{ modeRow.hint }}</text>
+        </view>
+
+        <view class="nt-panel jc-rows">
+          <view class="nt-panel__head">
+            <text class="nt-h2">房间规则</text>
+            <text class="nt-meta">大厅里还能改</text>
+          </view>
+          <view class="jc-rule">
+            <text class="jc-rule__label">上警竞选</text>
+            <view class="jc-switch" :class="{ 'jc-switch--on': rules.sheriffEnabled }" @tap="toggleSheriff">
+              <view class="jc-switch__dot" :class="{ 'jc-switch__dot--on': rules.sheriffEnabled }" />
+            </view>
+          </view>
+          <view v-for="item in ruleSteps" :key="item.key" class="jc-rule">
+            <text class="jc-rule__label">{{ item.label }}</text>
+            <view class="jc-stepper">
+              <view class="jc-stepper__btn" @tap="stepValue(item.key, -1)">-</view>
+              <text class="jc-stepper__value">{{ rules[item.key] }} 秒</text>
+              <view class="jc-stepper__btn" @tap="stepValue(item.key, 1)">+</view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 只读的板子规则放最后：房主先看到要选的法官模式和房间规则 -->
+        <view class="nt-panel jc-rows">
           <view class="nt-panel__head">
             <text class="nt-h2">板子规则</text>
             <text class="jc-change" @tap="openBoardDetail">完整介绍</text>
@@ -317,43 +355,6 @@ onLoad((options) => {
             </view>
           </view>
         </view>
-
-        <view class="nt-panel">
-          <view class="jc-moderow">
-            <text class="nt-h2">法官模式</text>
-            <view class="jc-seg">
-              <view
-                v-for="item in modeRow.options"
-                :key="item.value"
-                class="jc-seg__item"
-                :class="{ 'jc-seg__item--on': item.on, 'jc-seg__item--off': item.disabled }"
-                @tap="chooseMode(item.value)"
-              >{{ item.label }}</view>
-            </view>
-          </view>
-          <text class="jc-hint">{{ modeRow.hint }}</text>
-        </view>
-
-        <view class="nt-panel">
-          <view class="nt-panel__head">
-            <text class="nt-h2">房间规则</text>
-            <text class="nt-meta">大厅里还能改</text>
-          </view>
-          <view class="jc-rule">
-            <text class="jc-rule__label">上警竞选</text>
-            <view class="jc-switch" :class="{ 'jc-switch--on': rules.sheriffEnabled }" @tap="toggleSheriff">
-              <view class="jc-switch__dot" :class="{ 'jc-switch__dot--on': rules.sheriffEnabled }" />
-            </view>
-          </view>
-          <view v-for="item in ruleSteps" :key="item.key" class="jc-rule">
-            <text class="jc-rule__label">{{ item.label }}</text>
-            <view class="jc-stepper">
-              <view class="jc-stepper__btn" @tap="stepValue(item.key, -1)">-</view>
-              <text class="jc-stepper__value">{{ rules[item.key] }} 秒</text>
-              <view class="jc-stepper__btn" @tap="stepValue(item.key, 1)">+</view>
-            </view>
-          </view>
-        </view>
       </view>
 
       <view class="nt-bar">
@@ -379,7 +380,7 @@ onLoad((options) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 88rpx;
+  min-height: 96rpx;
   border-top: 2rpx solid var(--panel-line);
 }
 
@@ -823,7 +824,21 @@ onLoad((options) => {
   align-items: flex-start;
   justify-content: center;
   gap: 16rpx;
-  padding: 20rpx 0 24rpx;
+  padding: 24rpx 0;
+}
+
+/* 一行一条、带分隔线的面板：行自己管高度，不再叠面板的 28 间距，线到上下文字一样远 */
+.jc-rows {
+  gap: 0;
+}
+
+.jc-rows .nt-panel__head {
+  padding-bottom: 20rpx;
+}
+
+.jc-rows .jc-overview {
+  padding-top: 8rpx;
+  padding-bottom: 24rpx;
 }
 
 .jc-order {

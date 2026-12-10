@@ -909,10 +909,11 @@ onUnload(() => {
 
 .jr-notes__body {
   box-sizing: border-box;
-  padding: 24rpx 32rpx calc(env(safe-area-inset-bottom) + 40rpx);
+  /* 左右 40：和笔记页、点开座位的面板同一条边线；标题栏到内容 28 */
+  padding: 24rpx 40rpx calc(env(safe-area-inset-bottom) + 40rpx);
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 28rpx;
 }
 
 .jr-notes__head {

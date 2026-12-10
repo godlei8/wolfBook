@@ -169,7 +169,7 @@ onReachBottom(() => loadBoards({ append: true }))
           confirm-type="search"
           @confirm="search"
         />
-        <view class="nt-btn nt-btn--gold home-search__ask" @tap="askAi">问 AI</view>
+        <view class="nt-btn nt-btn--gold home-search__ask" @tap="askAi">问问</view>
       </view>
 
       <view v-if="activeRoom" class="home-live" @tap="openRoom">

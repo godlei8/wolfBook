@@ -105,6 +105,16 @@ test('seerPanelShowsTheResultAfterChecking', () => {
   assert.deepEqual(after.buttons, [])
 })
 
+test('seerResultIsTonedByCamp', () => {
+  const before = nightPanel(night('seer', '预言家', me(4), { line: 'x' }), 6)
+  assert.equal(before.resultTone, '')
+  const wolf = nightPanel(night('seer', '预言家', me(4), { line: 'x', nightInfo: { checkedSeat: 6, checkResult: '狼人', myAction: 'check', myTarget: 6 } }))
+  assert.equal(wolf.resultTone, 'wolf')
+  const good = nightPanel(night('seer', '预言家', me(4), { line: 'x', nightInfo: { checkedSeat: 3, checkResult: '好人', myAction: 'check', myTarget: 3 } }))
+  assert.equal(good.result, '3 号是好人')
+  assert.equal(good.resultTone, 'ok')
+})
+
 test('guardCannotPickLastNightsSeat', () => {
   const panel = nightPanel(night('guard', '守卫', me(2), { line: 'x', nightInfo: { lastGuardSeat: 5 } }), 5)
   const guardButton = panel.buttons.find((button) => button.action === 'guard')

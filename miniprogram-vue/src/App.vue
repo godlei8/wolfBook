@@ -154,6 +154,17 @@ page {
   gap: 20rpx;
 }
 
+/* 面板标题不让右边的说明挤断；说明自己折行 */
+.nt-panel__head .nt-h2 {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nt-panel__head .nt-meta {
+  min-width: 0;
+  text-align: right;
+}
+
 /* 可以拿起来的东西：粗黑描边 + 硬投影 */
 .nt-ink {
   background: var(--panel);
@@ -835,12 +846,14 @@ page {
 
 .nt-game__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  height: 112rpx;
+  box-sizing: border-box;
   gap: 20rpx;
   padding: 36rpx var(--page-gutter) 20rpx;
 }
 
-/* 标题行一样高：有没有倒计时（天亮公布没有）牌桌都量出同一个高度，座位不挪 */
+/* 标题行写死同一个高度、居中对齐：有没有倒计时 / 夜里的步骤字，牌桌都量出同一个高度，昼夜座位不挪 */
 .nt-game__title,
 .nt-game__clock,
 .nt-game__step {
@@ -876,6 +889,9 @@ page {
 .nt-game__area {
   box-sizing: border-box;
   overflow: hidden;
+  /* 和座位列、标题行同一条边线（32），覆盖同一元素上 .nt-gutter 的 40 */
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
 }
 
 .nt-game__panel {
@@ -894,6 +910,7 @@ page {
 }
 
 .nt-game__lead {
+  margin-bottom: 8rpx;
   font-size: 30rpx;
   font-weight: 700;
   color: var(--text);

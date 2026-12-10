@@ -212,7 +212,7 @@ onShareAppMessage(() => ({
         <view v-if="nightOrder.length" class="nt-panel">
           <view class="nt-panel__head">
             <text class="nt-h2">夜间行动顺序</text>
-            <text class="nt-meta">{{ nightOrderConfigured ? '电子法官按这个顺序叫' : '通用顺序 · 电子法官按这个顺序叫' }}</text>
+            <text class="nt-meta">{{ nightOrderConfigured ? '电子法官按这个顺序叫' : '通用顺序' }}</text>
           </view>
           <view class="bd-night">
             <view
@@ -291,7 +291,7 @@ onShareAppMessage(() => ({
           </view>
           <view v-for="question in suggestedQuestions" :key="question" class="nt-qchip" @tap="ask(question)">
             <text>{{ question }}</text>
-            <text class="nt-qchip__ask">问 AI</text>
+            <text class="nt-qchip__ask">问问</text>
           </view>
         </view>
       </view>

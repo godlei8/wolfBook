@@ -126,7 +126,7 @@ function isHeading(line) {
 
       <view class="nt-qchip" @tap="ask">
         <text>{{ askQuestion }}</text>
-        <text class="nt-qchip__ask">问 AI</text>
+        <text class="nt-qchip__ask">问问</text>
       </view>
 
       <view class="nt-btn nt-btn--gold nt-btn--block" @tap="openRoles">去图鉴认识他们</view>

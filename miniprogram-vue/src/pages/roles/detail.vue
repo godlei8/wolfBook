@@ -197,7 +197,7 @@ onShareAppMessage(() => ({
             </view>
             <view class="nt-qchip" @tap="ask(followQuestion)">
               <text>继续问：{{ followQuestion }}</text>
-              <text class="nt-qchip__ask">问 AI</text>
+              <text class="nt-qchip__ask">问问</text>
             </view>
           </view>
         </view>

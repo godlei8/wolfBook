@@ -157,7 +157,6 @@ onShow(() => {
 
     <view class="nt-gutter ji-head">
       <text class="nt-title">开一局</text>
-      <text class="nt-meta">有法官、无法官都能开，每人用自己的手机看身份。</text>
     </view>
 
     <view class="nt-gutter nt-stack ji-body">
@@ -174,14 +173,14 @@ onShow(() => {
             <text class="ji-hero__eyebrow">有法官 · 无法官 · 手机发身份</text>
             <text class="ji-hero__title serif">建房开一局</text>
           </view>
-          <view class="nt-btn nt-btn--gold nt-btn--small">{{ hasAuth ? '选板子建房' : '先登录' }}</view>
+          <!-- 没登录时点它会先去登录（openCreate）；「去登录」只在下面留一处 -->
+          <view class="nt-btn nt-btn--gold nt-btn--small">选板子建房</view>
         </view>
       </view>
 
       <view class="nt-panel">
         <view class="nt-panel__head">
           <text class="nt-h2">输入房号加入</text>
-          <text class="nt-meta">问法官要 4 位房号</text>
         </view>
         <view class="ji-join">
           <input
@@ -189,7 +188,7 @@ onShow(() => {
             class="ji-join__input serif"
             type="number"
             maxlength="64"
-            placeholder="2847"
+            placeholder="4 位房号"
             placeholder-class="ji-join__placeholder"
             @input="handleInput"
             @confirm="enterRoom"
@@ -246,7 +245,7 @@ onShow(() => {
 }
 
 .ji-body {
-  margin-top: 36rpx;
+  margin-top: 32rpx;
 }
 
 .ji-hero {
@@ -373,9 +372,13 @@ onShow(() => {
   box-sizing: border-box;
 }
 
+/* 占位要一眼看出不是填好的房号：正文字、常规粗细、不加字距 */
 .ji-join__placeholder {
-  color: #4a4060;
-  letter-spacing: 12rpx;
+  font-family: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 30rpx;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-3);
 }
 
 .ji-invite {
