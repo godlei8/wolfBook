@@ -74,3 +74,15 @@ test('the beauty knifes with the wolves and then charms in her own step', () => 
   assert.deepEqual(configured.map((step) => step.roleName), ['守卫', '狼人', '狼美人', '女巫'])
   assert.equal(configured[2].kind, 'charm')
 })
+
+test('the psychic is called by name, not as the seer', () => {
+  const steps = buildNightSteps({
+    roles: [{ roleId: 1, name: '通灵师', faction: '好人' }, { roleId: 4, name: '狼人', faction: '狼人' }],
+    ruleDetail: { nightOrder: [] },
+  })
+  const psychic = steps.find((step) => step.roleName === '通灵师')
+  assert.equal(psychic.kind, 'seer')
+  assert.equal(psychic.action, '通灵师请睁眼，你要查验谁？')
+  const seer = buildNightSteps({ roles: [{ roleId: 2, name: '预言家', faction: '好人' }], ruleDetail: { nightOrder: [] } })[0]
+  assert.equal(seer.action, '预言家请睁眼，你要查验谁？')
+})

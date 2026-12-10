@@ -36,10 +36,17 @@ export function stepKind(step) {
 const DEFAULT_ACTIONS = {
   wolf: '狼人请睁眼，今晚要刀谁？',
   witch: '女巫请睁眼，今晚他倒下了，你要用解药吗？你要用毒药吗？',
-  seer: '预言家请睁眼，你要查验谁？',
+  // 预言家、通灵师都是查验，台词叫各自的名字
+  seer: (step) => `${step.roleName || '预言家'}请睁眼，你要查验谁？`,
   guard: '守卫请睁眼，你今晚要守护谁？',
   hunter: '猎人请睁眼，确认你今晚的开枪状态。',
   charm: '狼美人请睁眼，你今晚要魅惑谁？',
+}
+
+function defaultAction(step) {
+  const action = DEFAULT_ACTIONS[stepKind(step)]
+  if (typeof action === 'function') return action(step)
+  return action || `${step.roleName}请睁眼，请行动。`
 }
 
 function stepFromRole(role, extra = {}) {
@@ -112,6 +119,6 @@ export function buildNightSteps(board) {
     ...step,
     order: index + 1,
     kind: stepKind(step),
-    action: step.action || DEFAULT_ACTIONS[stepKind(step)] || `${step.roleName}请睁眼，请行动。`,
+    action: step.action || defaultAction(step),
   }))
 }
