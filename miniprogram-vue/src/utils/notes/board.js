@@ -279,6 +279,11 @@ export function markPanel(note, no, day, pending = '', { room = false } = {}) {
     const hint = picked.length ? `已选 ${picked.join('、')} 号，可以接着点` : '可以点多个，再点一次取消'
     picker = { title: `${no} 号${PENDING_VERB[pending]}`, hint, seats }
   }
+  // 这一天给他记过的，按种类写在对应按钮上（「踩 2、8」），点按钮去选号码那一排里改
+  const pickedText = {}
+  for (const group of groupTags(say.tags)) {
+    if (group.seats.length) pickedText[group.tone] = `${group.word} ${group.seats.join('、')}`
+  }
   return {
     no,
     title: `${no} 号`,
@@ -293,10 +298,10 @@ export function markPanel(note, no, day, pending = '', { room = false } = {}) {
     text: say.text,
     actions: [
       ...Object.keys(TARGET_TAGS).map((kind) => ({
-        kind, label: ACTION_LABEL[kind], on: pending === kind,
+        kind, label: pickedText[kind] || ACTION_LABEL[kind], on: pending === kind, picked: Boolean(pickedText[kind]),
       })),
-      { kind: 'idle', label: IDLE_TAG, on: say.tags.includes(IDLE_TAG) },
-      { kind: 'text', label: '+ 写一句', on: false },
+      { kind: 'idle', label: IDLE_TAG, on: say.tags.includes(IDLE_TAG), picked: say.tags.includes(IDLE_TAG) },
+      { kind: 'text', label: '+ 写一句', on: false, picked: false },
     ],
     status: room ? [] : [
       { kind: 'night', label: '夜里出局', on: outOn('night') },

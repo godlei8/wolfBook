@@ -89,7 +89,12 @@ test('markPanelShowsWhatIsOnForTheSeat', () => {
   assert.deepEqual(panel.claims.filter((item) => item.on).map((item) => item.value), ['预言家'])
   assert.deepEqual(panel.claims.map((item) => item.value), ['预言家', '女巫', '猎人', '白痴', '平民'], '能跳的身份跟板子走')
   assert.deepEqual(panel.tags, ['查杀 3'])
-  assert.deepEqual(panel.actions.map((item) => item.label), ['站边', '踩人', '认好人', '报金水', '报查杀', '划水', '+ 写一句'])
+  // 记过的直接写在按钮上（不再另起一排可删的小标签）：点它去选号码那一排里改
+  assert.deepEqual(panel.actions.map((item) => [item.label, item.picked]), [
+    ['站边', false], ['踩人', false], ['认好人', false], ['报金水', false], ['查杀 3', true], ['划水', false], ['+ 写一句', false],
+  ])
+  const many = markPanel(addTargetTag(addTargetTag(toggleTag(note, 1, 9, '划水'), 1, 9, 'step', 8), 1, 9, 'step', 2), 9, 1)
+  assert.deepEqual(many.actions.filter((item) => item.picked).map((item) => item.label), ['踩 2、8', '查杀 3', '划水'])
   assert.deepEqual(panel.status.map((item) => [item.kind, item.label, item.on]), [
     ['night', '夜里出局', false], ['exile', '被放逐', false], ['shot', '被带走', false], ['boom', '自爆', false], ['sheriff', '当警长', true],
   ])

@@ -317,13 +317,13 @@ function finish() {
         </view>
 
         <!-- 这一天每个人记了什么：同一种标记合成一条，写的那句话完整显示；点一行打开他的面板 -->
+        <text v-if="notesToday.length" class="nb-label">第 {{ day }} 天的发言</text>
         <view v-if="notesToday.length" class="nb-said">
-          <text class="nb-label">第 {{ day }} 天的发言</text>
           <view
-            v-for="item in notesToday"
+            v-for="(item, index) in notesToday"
             :key="item.no"
             class="nb-said__row"
-            :class="{ 'nb-said__row--on': selected === item.no }"
+            :class="{ 'nb-said__row--on': selected === item.no, 'nb-said__row--first': index === 0 }"
             @tap="tapSeat(item.no)"
           >
             <text class="nb-said__no serif">{{ item.no }}</text>
@@ -558,17 +558,12 @@ function finish() {
 
       <text class="nb-label">{{ panel.dayLabel }}</text>
       <view class="nb-chips">
-        <text
-          v-for="tag in panel.tags"
-          :key="tag"
-          class="nb-chip nb-chip--on"
-          @tap="update(toggleTag(note, day, panel.no, tag))"
-        >{{ tag }} ×</text>
+        <!-- 记过的直接写在按钮上（「踩 3、8」），点它去选号码那一排里加减 -->
         <text
           v-for="item in panel.actions"
           :key="item.kind"
           class="nb-chip"
-          :class="{ 'nb-chip--pending': item.on && item.kind !== 'idle', 'nb-chip--on': item.on && item.kind === 'idle', 'nb-chip--dashed': item.kind === 'text' }"
+          :class="{ 'nb-chip--on': item.picked, 'nb-chip--dashed': item.kind === 'text' }"
           @tap="tapAction(item)"
         >{{ item.kind === 'text' && panel.text ? '改那句话' : item.label }}</text>
       </view>
@@ -966,50 +961,55 @@ function finish() {
   color: var(--text);
 }
 
-/* 写的那句话：左边一道金线，字比别的说明大一号、亮一档，一眼能看到 */
+/* 写的那句话：左边一道金线，字是正文的亮色，比旁边的小字显眼 */
 .nb-said-text {
   display: block;
-  padding: 10rpx 16rpx;
-  border-left: 6rpx solid var(--gold);
-  border-radius: 0 12rpx 12rpx 0;
-  background: rgba(242, 179, 61, 0.1);
-  font-size: 28rpx;
+  padding-left: 16rpx;
+  border-left: 4rpx solid var(--gold);
+  font-size: 26rpx;
   line-height: 1.5;
   color: var(--text);
   word-break: break-all;
 }
 
 .nb-said-text--panel {
-  font-size: 30rpx;
+  font-size: 28rpx;
+  padding: 4rpx 0 4rpx 16rpx;
 }
 
+/* 发言列表是一整块，里面一人一行，行之间一道细线 */
 .nb-said {
+  margin-top: -8rpx;
+  padding: 0 20rpx;
+  border-radius: 24rpx;
+  background: var(--panel-sunk);
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
 }
 
 .nb-said__row {
   display: flex;
   align-items: flex-start;
   gap: 16rpx;
-  padding: 14rpx 16rpx;
-  border-radius: 20rpx;
-  border: 2rpx solid var(--line);
-  background: var(--panel-sunk);
+  padding: 16rpx 0;
+  border-top: 2rpx solid var(--line);
 }
 
-.nb-said__row--on {
-  border-color: var(--moon);
+.nb-said__row--first {
+  border-top: 0;
+}
+
+.nb-said__row--on .nb-said__no {
+  color: var(--moon);
 }
 
 .nb-said__no {
   flex-shrink: 0;
-  width: 48rpx;
-  font-size: 34rpx;
+  width: 40rpx;
+  font-size: 30rpx;
   font-weight: 900;
-  line-height: 44rpx;
-  color: var(--text);
+  line-height: 36rpx;
+  color: var(--text-2);
   text-align: center;
 }
 
@@ -1018,7 +1018,7 @@ function finish() {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10rpx;
+  gap: 8rpx;
 }
 
 .nb-said__tags {
@@ -1762,6 +1762,30 @@ function finish() {
   background: var(--text);
   color: var(--ink);
   font-weight: 700;
+}
+
+/* 面板里的按钮比页面上的小一号：一屏放得下，不挤 */
+.nb-panel .nb-chips {
+  gap: 10rpx;
+}
+
+.nb-panel .nb-chip {
+  height: 64rpx;
+  padding: 0 18rpx;
+  border-radius: 32rpx;
+  border-width: 3rpx;
+  font-size: 26rpx;
+}
+
+.nb-panel .nb-status__item {
+  height: 64rpx;
+  border-radius: 24rpx;
+  font-size: 26rpx;
+}
+
+.nb-panel .nb-status__item--close {
+  height: 80rpx;
+  font-size: 28rpx;
 }
 
 .nb-status__item--close {
