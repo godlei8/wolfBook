@@ -94,7 +94,7 @@ function endSpeech() {
     </view>
 
     <view class="nt-game__head">
-      <text class="nt-game__title serif">{{ title }}</text>
+      <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
       <text class="nt-game__clock" :class="{ 'nt-game__clock--warn': clock.seconds <= panel.warnAt && clock.text !== '暂停' }">{{ clock.text }}</text>
     </view>
 
@@ -106,7 +106,7 @@ function endSpeech() {
         </view>
         <text v-if="news" class="jv-news">{{ news }}</text>
         <view v-if="panel.isSpeaker" class="nt-game__buttons">
-          <view class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
         </view>
         <view v-if="recap" class="jd-recap">
           <text class="jd-recap__label">昨晚（只有你知道）</text>

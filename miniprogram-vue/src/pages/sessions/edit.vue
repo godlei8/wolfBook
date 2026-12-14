@@ -7,6 +7,10 @@ import api from '../../services/api'
 import userData from '../../services/user-data'
 import { isNoteV2 } from '../../utils/notes/model.js'
 import { newNoteSession } from '../../utils/notes/list.js'
+import { createImageFade } from '../../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 
 const sessionId = ref('')
 const sessionMode = ref('library')
@@ -267,7 +271,7 @@ onLoad((options) => {
               :class="`se-preview__card--${art.slot}`"
             >
               <view class="nt-card__frame" :style="{ backgroundColor: art.accent }">
-                <image class="nt-card__img" :src="art.image" mode="aspectFill" webp />
+                <image class="nt-card__img nt-img-fade" :class="{ 'nt-img--in': fade.loaded[art.image] }" @load="fade.mark(art.image)" @error="fade.mark(art.image)" :src="art.image" mode="aspectFill" webp />
               </view>
             </view>
             <text class="se-preview__plate serif">{{ selectedBoard.name }}</text>
@@ -305,7 +309,7 @@ onLoad((options) => {
           </view>
           <text class="nt-label">玩家人数</text>
           <view class="se-count">
-            <view class="nt-iconbtn" @tap="stepPlayerCount(-1)">－</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-iconbtn" @tap="stepPlayerCount(-1)">－</view>
             <input
               :value="customPlayerCount > 0 ? String(customPlayerCount) : ''"
               class="se-count__input serif"
@@ -315,7 +319,7 @@ onLoad((options) => {
               placeholder-class="nt-placeholder"
               @input="handleCustomPlayerCountInput"
             />
-            <view class="nt-iconbtn" @tap="stepPlayerCount(1)">＋</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-iconbtn" @tap="stepPlayerCount(1)">＋</view>
             <text class="nt-meta">人</text>
           </view>
           <text class="nt-meta">建议 6 ~ 15 人，特殊板型可以手动改。</text>
@@ -324,7 +328,7 @@ onLoad((options) => {
     </view>
 
     <view class="nt-bar">
-      <view class="nt-btn nt-btn--gold se-save" :class="{ 'nt-btn--disabled': saving }" @tap="saveSession">
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold se-save" :class="{ 'nt-btn--disabled': saving }" @tap="saveSession">
         {{ saving ? '保存中…' : '保存并开始记录' }}
       </view>
     </view>

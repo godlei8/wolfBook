@@ -11,8 +11,8 @@ const emit = defineEmits(['pick', 'close'])
 
 <template>
   <view class="ps">
-    <view class="ps__scrim" @tap="emit('close')" />
-    <view class="ps__panel">
+    <view class="ps__scrim nt-anim-fade" @tap="emit('close')" />
+    <view class="ps__panel nt-anim-rise">
       <text class="ps__title serif">{{ title }}</text>
       <scroll-view class="ps__list" scroll-y :show-scrollbar="false">
         <view
@@ -20,6 +20,8 @@ const emit = defineEmits(['pick', 'close'])
           :key="item.key"
           class="ps__option"
           :class="{ 'ps__option--on': item.key === selected }"
+          hover-class="nt-press-dim"
+          :hover-stay-time="70"
           @tap="emit('pick', item.key)"
         >
           <view class="ps__main">
@@ -30,7 +32,7 @@ const emit = defineEmits(['pick', 'close'])
           <text v-else class="nt-arrow">›</text>
         </view>
       </scroll-view>
-      <view class="nt-btn nt-btn--ghost ps__cancel" @tap="emit('close')">取消</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost ps__cancel" @tap="emit('close')">取消</view>
     </view>
   </view>
 </template>

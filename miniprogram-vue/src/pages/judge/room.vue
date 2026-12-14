@@ -693,18 +693,18 @@ onUnload(() => {
       <text class="jr-pause__moon">☾</text>
       <text class="jr-pause__title serif">{{ overlay.title }}</text>
       <text class="jr-pause__hint">{{ overlay.hint }}</text>
-      <view v-if="overlay.canResume" class="nt-btn nt-btn--gold jr-pause__resume" :class="{ 'nt-btn--disabled': actionLoading }" @tap="onAct({ kind: 'advance', payload: { action: 'resume' } })">继续游戏</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="overlay.canResume" class="nt-btn nt-btn--gold jr-pause__resume" :class="{ 'nt-btn--disabled': actionLoading }" @tap="onAct({ kind: 'advance', payload: { action: 'resume' } })">继续游戏</view>
     </view>
 
     <view v-if="view !== 'lobby' && (hasJudgeBar || hostItems.length)" class="nt-bar jr-judgebar">
-      <view
+      <view hover-class="nt-btn--down" :hover-stay-time="70"
         v-for="item in hostItems"
         :key="item.action"
         class="nt-btn jr-judgebar__btn"
         :class="['nt-btn--gold', { 'nt-btn--disabled': item.disabled || actionLoading }]"
         @tap="tapHostItem(item)"
       >{{ item.label }}</view>
-      <view
+      <view hover-class="nt-btn--down" :hover-stay-time="70"
         v-if="hasJudgeBar"
         class="nt-btn jr-judgebar__btn"
         :class="[judgeBar.resume ? 'nt-btn--gold' : 'nt-btn--ghost', { 'nt-btn--disabled': actionLoading }]"
@@ -714,36 +714,47 @@ onUnload(() => {
 
     <LogSheet v-if="logOpen && snapshot" :snapshot="snapshot" @close="logOpen = false" />
 
-    <view v-if="identityOpen && identity" class="jr-sheet jr-identity" @tap="identityOpen = false">
-      <view class="nt-ink jr-identity__card" @tap.stop>
-        <view class="nt-card jr-identity__art">
-          <view class="nt-card__frame">
-            <image v-if="identity.art" class="nt-card__img" :src="identity.art" mode="aspectFill" webp />
-            <view v-else class="nt-card__back">
-              <view class="nt-card__line" />
-              <text class="nt-card__moon">☾</text>
+    <!-- 看身份：先是卡背，翻过来才是角色（只在本人手机上） -->
+    <view v-if="identityOpen && identity" class="jr-sheet jr-identity nt-anim-fade" @tap="identityOpen = false">
+      <view class="nt-ink jr-identity__card nt-anim-pop" @tap.stop>
+        <view class="jr-identity__art jr-flip">
+          <view class="jr-flip__inner">
+            <view class="nt-card jr-flip__face">
+              <view class="nt-card__frame">
+                <image v-if="identity.art" class="nt-card__img" :src="identity.art" mode="aspectFill" webp />
+                <view v-else class="nt-card__back">
+                  <view class="nt-card__line" />
+                  <text class="nt-card__moon">☾</text>
+                </view>
+              </view>
+            </view>
+            <view class="nt-card jr-flip__face jr-flip__face--back">
+              <view class="nt-card__back">
+                <view class="nt-card__line" />
+                <text class="nt-card__moon">☾</text>
+              </view>
             </view>
           </view>
         </view>
-        <text class="jr-identity__seat">{{ identity.seatNo }} 号{{ identity.alive ? '' : ' · 已出局' }}</text>
-        <text class="jr-identity__role serif">{{ identity.roleName }}</text>
-        <text class="jr-identity__camp" :class="{ 'jr-identity__camp--wolf': identity.wolf }">{{ identity.camp }}</text>
-        <view v-if="identity.canSelfDestruct" class="nt-btn jr-identity__explode" @tap="confirmSelfDestruct">自爆</view>
-        <view
+        <text class="jr-identity__seat jr-flip__after">{{ identity.seatNo }} 号{{ identity.alive ? '' : ' · 已出局' }}</text>
+        <text class="jr-identity__role serif jr-flip__after">{{ identity.roleName }}</text>
+        <text class="jr-identity__camp jr-flip__after" :class="{ 'jr-identity__camp--wolf': identity.wolf }">{{ identity.camp }}</text>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="identity.canSelfDestruct" class="nt-btn jr-identity__explode" @tap="confirmSelfDestruct">自爆</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70"
           v-if="identity.duel"
           class="nt-btn jr-identity__explode"
           :class="{ 'nt-btn--disabled': !identity.duel.enabled }"
           @tap="tapDuel"
         >决斗</view>
         <text v-if="identity.duel && identity.duel.hint" class="jr-identity__hint">{{ identity.duel.hint }}</text>
-        <view class="nt-btn nt-btn--ghost jr-identity__close" @tap="identityOpen = false">盖上</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost jr-identity__close" @tap="identityOpen = false">盖上</view>
       </view>
     </view>
 
     <!-- 对局笔记：和「记录」同级的底部面板。公开信息自动记，自己只点判断 -->
-    <view v-if="notesOpen && roomNote" class="jr-sheet" @tap="notesOpen = false">
+    <view v-if="notesOpen && roomNote" class="jr-sheet nt-anim-fade" @tap="notesOpen = false">
       <scroll-view
-        class="jr-notes"
+        class="jr-notes nt-anim-rise"
         scroll-y
         scroll-with-animation
         :show-scrollbar="false"
@@ -969,6 +980,35 @@ onUnload(() => {
 .jr-identity__art {
   width: 360rpx;
   margin-bottom: 12rpx;
+}
+
+/* 翻牌：开始时转了 180°、看到的是背面那张卡背，转回 0° 露出角色 */
+.jr-flip {
+  perspective: 1600rpx;
+}
+
+.jr-flip__inner {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: nt-flip 640ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.jr-flip__face {
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.jr-flip__face--back {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  transform: rotateY(180deg);
+}
+
+.jr-flip__after {
+  animation: nt-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) 700ms both;
 }
 
 .jr-identity__seat {

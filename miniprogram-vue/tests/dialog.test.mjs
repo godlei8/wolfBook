@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dialogState, pick, showActionSheet, showModal } from '../src/utils/dialog.js'
+import { dialogState, finishLeaving, pick, showActionSheet, showModal } from '../src/utils/dialog.js'
 
 // 用户给定：小程序的弹窗、底部弹出菜单都用夜镇卡牌的统一样式。
 // utils/dialog.js 和 uni.showModal / uni.showActionSheet 同一套参数，页面里的 NtDialogHost 负责画出来。
@@ -68,4 +68,20 @@ test('aNewDialogCancelsTheOneStillOpen', () => {
   assert.equal(dialogState.title, 'second')
   pick('confirm')
   assert.deepEqual(results[1], ['second', true])
+})
+
+test('aClosedDialogKeepsItsLookWhileItFadesOut', () => {
+  // 关掉时 kind 立刻清空（回调照常马上走），leaving 记下刚关的是哪种，宿主据此再画一小会儿收起动画
+  showModal({ title: '离开房间', confirmText: '离开' })
+  pick('confirm')
+  assert.equal(dialogState.kind, '')
+  assert.equal(dialogState.leaving, 'modal')
+  assert.equal(dialogState.title, '离开房间', '收起动画期间内容不变')
+
+  showActionSheet({ itemList: ['a'] })
+  assert.equal(dialogState.leaving, '', '新弹窗一出来就不算在收起')
+  pick(0)
+  assert.equal(dialogState.leaving, 'sheet')
+  finishLeaving()
+  assert.equal(dialogState.leaving, '')
 })

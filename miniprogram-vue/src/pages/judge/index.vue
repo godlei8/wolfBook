@@ -174,7 +174,7 @@ onShow(() => {
             <text class="ji-hero__title serif">建房开一局</text>
           </view>
           <!-- 没登录时点它会先去登录（openCreate）；「去登录」只在下面留一处 -->
-          <view class="nt-btn nt-btn--gold nt-btn--small">选板子建房</view>
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--small">选板子建房</view>
         </view>
       </view>
 
@@ -193,21 +193,21 @@ onShow(() => {
             @input="handleInput"
             @confirm="enterRoom"
           />
-          <view class="nt-btn nt-btn--gold" @tap="enterRoom">入座</view>
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold" @tap="enterRoom">入座</view>
         </view>
       </view>
 
       <view v-if="sharedRoomId" class="nt-ink ji-invite">
         <text class="nt-label c-gold">微信邀请</text>
         <text class="ji-invite__text">{{ sharedInviteText() }}</text>
-        <view class="nt-btn nt-btn--gold nt-btn--block" @tap="openRoom(sharedRoomId)">
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" @tap="openRoom(sharedRoomId)">
           {{ hasAuth ? '进入房间' : '登录后进入房间' }}
         </view>
       </view>
 
       <view v-if="!hasAuth" class="nt-panel ji-login">
         <text class="nt-meta">建房和入座都需要先登录，登录后最近的房间会保留在这里。</text>
-        <view class="nt-btn nt-btn--cream nt-btn--block" @tap="openUserLogin">去登录</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--cream nt-btn--block" @tap="openUserLogin">去登录</view>
       </view>
 
       <view v-else class="ji-rooms">

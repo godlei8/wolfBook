@@ -501,8 +501,8 @@ onUnload(() => {
           <text class="nt-h2">当前加载失败</text>
           <text class="nt-meta">{{ loadError }}</text>
           <view class="chat-state__actions">
-            <view class="nt-btn nt-btn--gold nt-btn--small" @tap="retryCurrentView">重新加载</view>
-            <view v-if="!storage.getAuthToken()" class="nt-btn nt-btn--ghost nt-btn--small" @tap="goLogin">去登录</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--small" @tap="retryCurrentView">重新加载</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="!storage.getAuthToken()" class="nt-btn nt-btn--ghost nt-btn--small" @tap="goLogin">去登录</view>
           </view>
         </view>
 
@@ -593,7 +593,7 @@ onUnload(() => {
           />
           <text v-if="draftCount" class="chat-input__count">{{ draftCount }}/300</text>
         </view>
-        <view class="nt-btn nt-btn--gold chat-send" :class="{ 'nt-btn--disabled': sending }" @tap="trySend">
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold chat-send" :class="{ 'nt-btn--disabled': sending }" @tap="trySend">
           <text v-if="sending">…</text>
           <image v-else class="chat-send__plane" src="/static/icons/send.png" mode="aspectFit" />
         </view>

@@ -100,7 +100,7 @@ function buttonClass(button) {
     </view>
 
     <view class="nt-game__head">
-      <text class="nt-game__title serif">{{ title }}</text>
+      <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
       <text class="nt-game__clock" :class="{ 'nt-game__clock--warn': clock.warn }">{{ clock.text }}</text>
       <text class="nt-game__step">{{ snapshot.currentStep ? `${snapshot.currentStep.index + 1} / ${snapshot.currentStep.total}` : '' }}</text>
     </view>
@@ -183,7 +183,7 @@ function buttonClass(button) {
         </block>
         <text v-if="panel.done && !panel.result" class="jn-panel__done">{{ panel.done }}</text>
         <view class="jn-buttons">
-          <view
+          <view hover-class="nt-btn--down" :hover-stay-time="70"
             v-for="button in panel.buttons"
             :key="button.action"
             class="nt-btn nt-btn--small jn-button"

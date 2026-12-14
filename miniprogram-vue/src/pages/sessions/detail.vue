@@ -532,7 +532,7 @@ onShow(() => {
           </block>
         </scroll-view>
 
-        <view class="nt-btn nt-btn--gold nt-btn--block" @tap="saveRecord">保存记录</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" @tap="saveRecord">保存记录</view>
       </view>
     </view>
     <NtDialogHost />

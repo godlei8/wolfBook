@@ -5,6 +5,10 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import api from '../../services/api'
 import { syncTabBar } from '../../utils/tabbar'
+import { createImageFade } from '../../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 
 const FILTERS = [
   { value: 'all', label: '全部' },
@@ -127,8 +131,11 @@ onShow(() => {
             <view class="nt-card__frame" :style="{ backgroundColor: item.fullIllustration || item.portrait ? item.accent : '' }">
               <image
                 v-if="item.fullIllustration || item.portrait"
-                class="nt-card__img"
+                class="nt-card__img nt-img-fade"
+                :class="{ 'nt-img--in': fade.loaded[item.fullIllustration || item.portrait] }"
                 :src="item.fullIllustration || item.portrait"
+                @load="fade.mark(item.fullIllustration || item.portrait)"
+                @error="fade.mark(item.fullIllustration || item.portrait)"
                 mode="aspectFill"
                 webp
               />

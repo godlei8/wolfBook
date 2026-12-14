@@ -10,6 +10,10 @@ import { openAssistant } from '../../utils/assistant-entry'
 import { syncTabBar } from '../../utils/tabbar'
 import { hasAuthToken } from '../../utils/auth'
 import { getJudgePhaseLabel } from '../../utils/judge/meta'
+import { createImageFade } from '../../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 
 const PAGE_SIZE = 20
 const FEATURED_LIMIT = 5
@@ -169,7 +173,7 @@ onReachBottom(() => loadBoards({ append: true }))
           confirm-type="search"
           @confirm="search"
         />
-        <view class="nt-btn nt-btn--gold home-search__ask" @tap="askAi">问问</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold home-search__ask" @tap="askAi">问问</view>
       </view>
 
       <view v-if="activeRoom" class="home-live" @tap="openRoom">
@@ -204,7 +208,7 @@ onReachBottom(() => loadBoards({ append: true }))
               :style="FAN_SLOTS[art.slot] || FAN_SLOTS.c"
             >
               <view class="nt-card__frame" :style="{ backgroundColor: art.accent }">
-                <image class="nt-card__img" :src="art.image" mode="aspectFill" webp />
+                <image class="nt-card__img nt-img-fade" :class="{ 'nt-img--in': fade.loaded[art.image] }" @load="fade.mark(art.image)" @error="fade.mark(art.image)" :src="art.image" mode="aspectFill" webp />
               </view>
             </view>
             <view class="home-feature__plate">

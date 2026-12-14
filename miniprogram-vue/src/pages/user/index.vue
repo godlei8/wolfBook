@@ -284,14 +284,14 @@ onShow(() => {
         <text class="me-name serif">{{ user ? user.nickname || '微信用户' : '还没登录' }}</text>
         <text class="nt-meta me-head__sub">{{ user ? (avatarRole ? `头像：${avatarRole.name}${avatarRole.alias ? ` · ${avatarRole.alias}` : ''}` : viewState.profileStatusText) : '登录后同步收藏、笔记和对局' }}</text>
       </view>
-      <view class="nt-iconbtn me-gear" @tap="openSettings">⚙</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-iconbtn me-gear" @tap="openSettings">⚙</view>
     </view>
 
     <view class="nt-gutter nt-stack me-body">
       <view v-if="!user" class="nt-ink me-login">
         <text class="me-login__title serif">登录 Wolfbook</text>
         <text class="nt-meta">登录后可以建房当法官、入座，收藏和笔记也会同步到云端。</text>
-        <view class="nt-btn nt-btn--gold nt-btn--block" :class="{ 'nt-btn--disabled': loginLoading }" @tap="handleLogin">
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" :class="{ 'nt-btn--disabled': loginLoading }" @tap="handleLogin">
           {{ loginLoading ? '登录中…' : '微信登录' }}
         </view>
       </view>
@@ -368,7 +368,7 @@ onShow(() => {
           <text class="me-credit__line">Licensed under Creative Commons: By Attribution 4.0</text>
           <text class="me-credit__line">http://creativecommons.org/licenses/by/4.0/</text>
         </view>
-        <view class="nt-btn nt-btn--ghost" @tap="aboutVisible = false">知道了</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost" @tap="aboutVisible = false">知道了</view>
       </view>
     </view>
 
@@ -397,8 +397,8 @@ onShow(() => {
           <text class="nt-meta">{{ profileForm.nickname.trim().length }}/20</text>
         </view>
         <view class="me-sheet__actions">
-          <view class="nt-btn nt-btn--ghost me-sheet__half" @tap="profileEditorVisible = false">稍后再说</view>
-          <view class="nt-btn nt-btn--gold me-sheet__half" :class="{ 'nt-btn--disabled': profileSaving }" @tap="saveWechatProfile">
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost me-sheet__half" @tap="profileEditorVisible = false">稍后再说</view>
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold me-sheet__half" :class="{ 'nt-btn--disabled': profileSaving }" @tap="saveWechatProfile">
             {{ profileSaving ? '保存中…' : '保存' }}
           </view>
         </view>

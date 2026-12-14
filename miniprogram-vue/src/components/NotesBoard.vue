@@ -246,7 +246,7 @@ function finish() {
       </view>
 
       <view class="nb-entry__foot">
-        <view class="nt-btn nt-btn--gold nt-btn--block" @tap="finish">记完，写进票型</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" @tap="finish">记完，写进票型</view>
       </view>
     </view>
 

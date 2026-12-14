@@ -77,7 +77,7 @@ function isHeading(line) {
 
     <view v-if="failed" class="nt-gutter wd-empty">
       <text>编年史没翻开，检查一下网络</text>
-      <view class="nt-btn nt-btn--ghost nt-btn--small" @tap="load">再试一次</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost nt-btn--small" @tap="load">再试一次</view>
     </view>
 
     <view v-else-if="world" class="nt-gutter nt-stack wd-body">
@@ -129,7 +129,7 @@ function isHeading(line) {
         <text class="nt-qchip__ask">问问</text>
       </view>
 
-      <view class="nt-btn nt-btn--gold nt-btn--block" @tap="openRoles">去图鉴认识他们</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" @tap="openRoles">去图鉴认识他们</view>
     </view>
   </view>
 </template>

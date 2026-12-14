@@ -72,7 +72,7 @@ onShow(() => {
     <view class="nt-gutter sx-head">
       <view class="sx-head__row">
         <text class="nt-title">对局笔记</text>
-        <view class="nt-btn nt-btn--gold sx-new" @tap="createSession">✎ 记一局</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold sx-new" @tap="createSession">✎ 记一局</view>
       </view>
       <text class="nt-meta">在座位上点一点：你猜他是什么、他跳了什么、每天票怎么投的，一眼看全场。</text>
     </view>

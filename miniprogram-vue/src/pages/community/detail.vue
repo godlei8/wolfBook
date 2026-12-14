@@ -163,7 +163,7 @@ onShareAppMessage(() => ({
           <text class="nt-arrow">›</text>
         </view>
         <view class="cd-actions">
-          <view class="nt-btn nt-btn--small" :class="post.liked ? 'nt-btn--gold' : 'nt-btn--ghost'" @tap="toggleLike">
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--small" :class="post.liked ? 'nt-btn--gold' : 'nt-btn--ghost'" @tap="toggleLike">
             {{ post.liked ? '♥' : '♡' }} {{ post.likeCount }}
           </view>
           <text class="cd-report" @tap="reportPost">举报</text>
@@ -196,7 +196,7 @@ onShareAppMessage(() => ({
       <view class="nt-field cd-input">
         <input v-model="commentText" class="nt-field__input" maxlength="200" placeholder="说说你的判断" placeholder-class="nt-placeholder" confirm-type="send" @confirm="submitComment" />
       </view>
-      <view class="nt-btn nt-btn--gold" :class="{ 'nt-btn--disabled': busy }" @tap="submitComment">发送</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold" :class="{ 'nt-btn--disabled': busy }" @tap="submitComment">发送</view>
     </view>
     <NtDialogHost />
   </view>

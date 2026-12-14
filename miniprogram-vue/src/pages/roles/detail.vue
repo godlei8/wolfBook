@@ -7,6 +7,10 @@ import NavBar from '../../components/NavBar.vue'
 import api from '../../services/api'
 import { openAssistant } from '../../utils/assistant-entry'
 import { getNavInsets, rpxToPx } from '../../utils/nav'
+import { createImageFade } from '../../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 
 const insets = getNavInsets()
 const role = ref(null)
@@ -108,7 +112,7 @@ onShareAppMessage(() => ({
 
     <view v-if="role">
       <view class="rd-hero" :style="{ height: heroHeight, backgroundColor: role.accent }">
-        <image v-if="heroImage" class="rd-hero__img" :src="heroImage" mode="aspectFill" webp />
+        <image v-if="heroImage" class="rd-hero__img nt-img-fade" :class="{ 'nt-img--in': fade.loaded[heroImage] }" @load="fade.mark(heroImage)" @error="fade.mark(heroImage)" :src="heroImage" mode="aspectFill" webp />
         <view v-else class="rd-hero__back">
           <view class="rd-hero__line" />
           <text class="rd-hero__moon">☾</text>

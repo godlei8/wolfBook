@@ -112,7 +112,7 @@ function vote() {
     </view>
 
     <view class="nt-game__head">
-      <text class="nt-game__title serif">{{ title }}</text>
+      <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
       <text class="nt-game__clock" :class="{ 'nt-game__clock--warn': clock.warn }">{{ clock.text }}</text>
     </view>
 
@@ -122,10 +122,10 @@ function vote() {
           <text class="nt-game__lead">要上警竞选警长吗？</text>
           <text class="nt-game__hint">{{ panel.choiceText }}</text>
           <view v-if="panel.canSignUp" class="nt-game__buttons">
-            <view class="nt-btn nt-game__button" :class="[panel.choice === 'up' ? 'nt-btn--gold' : 'nt-btn--ghost', { 'nt-btn--disabled': busy }]" @tap="send({ candidate: true })">
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-game__button" :class="[panel.choice === 'up' ? 'nt-btn--gold' : 'nt-btn--ghost', { 'nt-btn--disabled': busy }]" @tap="send({ candidate: true })">
               {{ panel.choice === 'up' ? '已上警' : '上警' }}
             </view>
-            <view class="nt-btn nt-game__button" :class="[panel.choice === 'down' ? 'nt-btn--gold' : 'nt-btn--ghost', { 'nt-btn--disabled': busy }]" @tap="send({ candidate: false })">
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-game__button" :class="[panel.choice === 'down' ? 'nt-btn--gold' : 'nt-btn--ghost', { 'nt-btn--disabled': busy }]" @tap="send({ candidate: false })">
               {{ panel.choice === 'down' ? '已选不上警' : '不上警' }}
             </view>
           </view>
@@ -135,8 +135,8 @@ function vote() {
           <text v-if="panel.canWithdraw" class="nt-game__hint">警上的人可以退水。</text>
           <text v-else-if="!panel.isSpeaker" class="nt-game__hint">听警上的人发言。</text>
           <view v-if="panel.canWithdraw || panel.isSpeaker" class="nt-game__buttons">
-            <view v-if="panel.isSpeaker" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
-            <view v-if="panel.canWithdraw" class="nt-btn nt-btn--ghost nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="send({ withdraw: true })">退水</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="panel.isSpeaker" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="panel.canWithdraw" class="nt-btn nt-btn--ghost nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="send({ withdraw: true })">退水</view>
           </view>
         </block>
         <block v-else>
@@ -144,7 +144,7 @@ function vote() {
           <text v-if="panel.voted" class="nt-game__hint">你投了 {{ panel.myVote }} 号</text>
           <text v-if="!panel.canVote" class="nt-game__hint">{{ panel.reason }}</text>
           <view v-if="panel.canVote" class="nt-game__buttons">
-            <view class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="vote">
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="vote">
               {{ picked ? `投给 ${picked} 号` : '先点一个警上的座位' }}
             </view>
           </view>

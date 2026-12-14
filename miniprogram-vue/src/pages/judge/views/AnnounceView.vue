@@ -84,7 +84,7 @@ function choose(option) {
     </view>
 
     <view class="nt-game__head">
-      <text class="nt-game__title serif">{{ title }}</text>
+      <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
     </view>
 
     <view class="nt-gutter nt-game__area" :style="gameAreaStyle(bar)">
@@ -93,7 +93,7 @@ function choose(option) {
         <text v-if="panel.sheriffSeat && !panel.announcement" class="nt-game__lead">警长 {{ panel.sheriffSeat }} 号</text>
         <text v-if="panel.announcement" class="nt-game__hint">{{ panel.announcement }}</text>
         <view v-if="panel.canChooseOrder" class="ja-order">
-          <view
+          <view hover-class="nt-btn--down" :hover-stay-time="70"
             v-for="option in panel.orderOptions"
             :key="option.value"
             class="nt-btn ja-order__button"

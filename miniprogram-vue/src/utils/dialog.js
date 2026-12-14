@@ -12,6 +12,8 @@ function isDangerColor(color) {
 
 export const dialogState = reactive({
   kind: '', // '' | 'modal' | 'sheet'
+  // 刚关掉的是哪种：NtDialogHost 靠它把收起动画画完（内容保持不变），画完调 finishLeaving
+  leaving: '',
   title: '',
   content: '',
   confirmText: '确定',
@@ -28,6 +30,7 @@ function settleOpen() {
   const current = pending
   pending = null
   dialogState.kind = ''
+  dialogState.leaving = ''
   if (current.kind === 'modal') {
     current.success?.({ confirm: false, cancel: true })
   } else {
@@ -42,6 +45,7 @@ export function showModal(options = {}) {
   const confirmText = options.confirmText || '确定'
   Object.assign(dialogState, {
     kind: 'modal',
+    leaving: '',
     title: options.title || '',
     content: options.content || '',
     confirmText,
@@ -58,6 +62,7 @@ export function showActionSheet(options = {}) {
   settleOpen()
   Object.assign(dialogState, {
     kind: 'sheet',
+    leaving: '',
     title: options.title || '',
     // uni 原生没有：底部菜单上方的一段说明（法官点座位时放这个人的经历）
     content: options.content || '',
@@ -75,6 +80,7 @@ export function pick(choice) {
   if (!pending) return
   const current = pending
   pending = null
+  dialogState.leaving = dialogState.kind
   dialogState.kind = ''
   if (current.kind === 'modal') {
     const confirm = choice === 'confirm'
@@ -85,4 +91,9 @@ export function pick(choice) {
     current.fail?.({ errMsg: 'showActionSheet:fail cancel' })
   }
   current.complete?.()
+}
+
+/** 收起动画画完了（NtDialogHost 调）。 */
+export function finishLeaving() {
+  dialogState.leaving = ''
 }

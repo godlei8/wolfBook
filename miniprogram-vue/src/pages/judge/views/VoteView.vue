@@ -1,12 +1,13 @@
 <script setup>
 // 放逐投票 / PK 投票（点两侧的座位选人，进度只显示投了几人）和票型公布（座位上标票数，中间列出加权票数和投票人）。
 // 到点或全员投完自动结算，票型公布停 10 秒自动继续；法官的「结算 / 继续」在房间页底部的操作栏。
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { countdown, phaseTitle } from '../../../utils/judge/room-view.js'
 import { voteResultPanel, votePanel } from '../../../utils/judge/day.js'
 import { judgeVotePanel } from '../../../utils/judge/judge-desk.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
+import { enterDelay, tickValue, TICK_MS } from '../../../utils/motion.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -41,6 +42,23 @@ const verdict = computed(() => {
   return '没有人出局'
 })
 useStageFit(props, emit, () => layout.value.cardHeight)
+
+// 票型公布：明细里的票数从 0 跳到最终值（每次进票型公布放一遍）
+const tickElapsed = ref(TICK_MS)
+let tickTimer = null
+let tickStart = 0
+function stepTick() {
+  tickElapsed.value = Date.now() - tickStart
+  tickTimer = tickElapsed.value < TICK_MS ? setTimeout(stepTick, 40) : null
+}
+watch(() => (result.value ? `${props.snapshot.currentDay}-${outcome.value.tallies.length}` : ''), (key) => {
+  clearTimeout(tickTimer)
+  if (!key) return
+  tickStart = Date.now()
+  tickElapsed.value = 0
+  tickTimer = setTimeout(stepTick, 40)
+}, { immediate: true })
+onUnmounted(() => clearTimeout(tickTimer))
 
 function seatClass(seat) {
   return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
@@ -105,7 +123,7 @@ function vote(targetSeatNo) {
     </view>
 
     <view class="nt-game__head">
-      <text class="nt-game__title serif">{{ title }}</text>
+      <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
       <text v-if="!result" class="nt-game__clock" :class="{ 'nt-game__clock--warn': clock.warn }">{{ clock.text }}</text>
     </view>
 
@@ -131,21 +149,26 @@ function vote(targetSeatNo) {
           <text v-if="panel.mine" class="nt-game__hint">{{ panel.mine }}</text>
           <text v-if="!panel.canVote" class="nt-game__hint">{{ panel.reason }}</text>
           <view v-if="panel.canVote" class="nt-game__buttons">
-            <view class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="picked && vote(picked)">
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="picked && vote(picked)">
               {{ picked ? `投给 ${picked} 号` : '先点一个座位' }}
             </view>
-            <view class="nt-btn nt-btn--ghost nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="vote(null)">弃票</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="vote(null)">弃票</view>
           </view>
         </block>
         <block v-else>
           <!-- 结论在中间卡片里，面板只放明细：每个被投的人一行（得票 / 投票人），再是弃票 -->
           <view class="jv-tallies">
-            <view v-for="tally in outcome.tallies" :key="tally.targetSeatNo" class="jv-tally">
+            <view
+              v-for="(tally, tallyIndex) in outcome.tallies"
+              :key="tally.targetSeatNo"
+              class="jv-tally nt-anim-enter"
+              :style="{ animationDelay: enterDelay(tallyIndex) }"
+            >
               <text class="jv-tally__target">{{ tally.targetSeatNo }} 号</text>
               <text class="jv-tally__voters">← {{ tally.voters }}</text>
-              <text class="jv-tally__weight">{{ tally.weight }} 票</text>
+              <text class="jv-tally__weight">{{ tickValue(tally.weight, tickElapsed) }} 票</text>
             </view>
-            <view class="jv-tally jv-tally--abstain">
+            <view class="jv-tally jv-tally--abstain nt-anim-enter" :style="{ animationDelay: enterDelay(outcome.tallies.length) }">
               <text class="jv-tally__target">弃票</text>
               <text class="jv-tally__voters">{{ outcome.abstain || '无' }}</text>
             </view>
@@ -187,6 +210,7 @@ function vote(targetSeatNo) {
 .jd-tally__bar {
   height: 100%;
   background: var(--line-strong);
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .jd-tally__bar--top {

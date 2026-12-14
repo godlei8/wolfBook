@@ -100,7 +100,7 @@ function tapButton(button) {
     </view>
 
     <view class="nt-game__head">
-      <text class="nt-game__title serif">{{ title }}</text>
+      <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
       <text class="nt-game__clock" :class="{ 'nt-game__clock--warn': clock.warn }">{{ clock.text }}</text>
     </view>
 
@@ -116,7 +116,7 @@ function tapButton(button) {
           <text v-if="panel.needsTarget" class="nt-game__hint">点两侧的座位选人，再点下面的按钮。</text>
           <text v-if="panel.hint" class="nt-game__hint">{{ panel.hint }}</text>
           <view class="nt-game__buttons">
-            <view
+            <view hover-class="nt-btn--down" :hover-stay-time="70"
               v-for="button in panel.buttons"
               :key="button.decision"
               class="nt-btn nt-game__button"

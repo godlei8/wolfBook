@@ -2,6 +2,10 @@
 // 板子卡片（原型 D1）：顶部 132px 横幅是板子自己的背景图，没有时摆三张阵容立绘；
 // 板子名压在左下角黑铭牌上，下面是「人数 · 难度 · 胜利条件」、阵容头像筹码和阵营比例条。
 // 头像和立绘直接写结构 + 全局类（App.vue 的 nt-*），不再嵌套子组件。
+import { createImageFade } from '../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 const props = defineProps({
   board: {
     type: Object,
@@ -52,7 +56,7 @@ function handleFavorite() {
           :style="FALLBACK_SLOTS[art.slot] || FALLBACK_SLOTS.c"
         >
           <view class="nt-card__frame" :style="{ backgroundColor: art.accent }">
-            <image class="nt-card__img" :src="art.image" mode="aspectFill" webp />
+            <image class="nt-card__img nt-img-fade" :class="{ 'nt-img--in': fade.loaded[art.image] }" @load="fade.mark(art.image)" @error="fade.mark(art.image)" :src="art.image" mode="aspectFill" webp />
           </view>
         </view>
       </block>

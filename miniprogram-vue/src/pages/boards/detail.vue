@@ -10,6 +10,10 @@ import { openAssistant } from '../../utils/assistant-entry'
 import { getNavInsets, rpxToPx } from '../../utils/nav'
 import { buildNightSteps } from '../../utils/judge/night-order.js'
 import { commonRules, commonRulesSummary } from '../../utils/judge/common-rules.js'
+import { createImageFade } from '../../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 
 const JUDGE_SUPPORT_SHORT = { manual_only: '手动', partial: '半自动', full: '全自动' }
 
@@ -143,7 +147,7 @@ onShareAppMessage(() => ({
 
     <view v-if="board">
       <view class="bd-hero" :style="{ height: heroHeight }">
-        <image v-if="board.backgroundImage" class="bd-hero__bg" :src="board.backgroundImage" mode="aspectFill" webp />
+        <image v-if="board.backgroundImage" class="bd-hero__bg nt-img-fade" :class="{ 'nt-img--in': fade.loaded[board.backgroundImage] }" @load="fade.mark(board.backgroundImage)" @error="fade.mark(board.backgroundImage)" :src="board.backgroundImage" mode="aspectFill" webp />
         <view v-else class="bd-hero__moon" />
         <view class="bd-hero__fan" :style="{ top: `${insets.top}px` }">
           <view
@@ -154,7 +158,7 @@ onShareAppMessage(() => ({
             @tap="openRole(art.roleId)"
           >
             <view class="nt-card__frame" :style="{ backgroundColor: art.accent }">
-              <image class="nt-card__img" :src="art.image" mode="aspectFill" webp />
+              <image class="nt-card__img nt-img-fade" :class="{ 'nt-img--in': fade.loaded[art.image] }" @load="fade.mark(art.image)" @error="fade.mark(art.image)" :src="art.image" mode="aspectFill" webp />
             </view>
           </view>
         </view>
@@ -298,9 +302,9 @@ onShareAppMessage(() => ({
     </view>
 
     <view class="nt-bar">
-      <view class="nt-iconbtn" :class="{ 'c-gold': favorite }" @tap="toggleFavorite">{{ favorite ? '♥' : '♡' }}</view>
-      <view class="nt-btn nt-btn--gold bd-start" @tap="startJudge">☾ 用这个板子开局</view>
-      <view class="nt-btn nt-btn--ghost" @tap="recordSession">记一局</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-iconbtn" :class="{ 'c-gold': favorite }" @tap="toggleFavorite">{{ favorite ? '♥' : '♡' }}</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold bd-start" @tap="startJudge">☾ 用这个板子开局</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost" @tap="recordSession">记一局</view>
     </view>
     <RuleSheet :visible="commonOpen" title="通用规则" hint="所有板子都一样" :sections="commonSections" @close="commonOpen = false" />
   </view>

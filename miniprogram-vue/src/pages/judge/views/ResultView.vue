@@ -51,8 +51,8 @@ function playAgain() {
     </view>
 
     <view class="nt-bar">
-      <view class="nt-btn nt-btn--ghost jx-button" @tap="emit('open-log')">对局记录</view>
-      <view class="nt-btn nt-btn--gold jx-button" @tap="playAgain">再来一局</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost jx-button" @tap="emit('open-log')">对局记录</view>
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold jx-button" @tap="playAgain">再来一局</view>
     </view>
   </view>
 </template>

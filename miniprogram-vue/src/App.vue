@@ -195,10 +195,22 @@ page {
   white-space: nowrap;
 }
 
+.nt-btn,
+.nt-iconbtn {
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+
+/* 按下：按钮压进投影里。:active 在部分手机上不触发，所以模板里同时挂 hover-class="nt-btn--down" */
 .nt-btn:active,
-.nt-iconbtn:active {
+.nt-iconbtn:active,
+.nt-btn--down {
   transform: translate(6rpx, 6rpx);
   box-shadow: none;
+}
+
+/* 没有投影的可点行（弹窗按钮、菜单项、选项）按下时暗一点 */
+.nt-press-dim {
+  opacity: 0.72;
 }
 
 .nt-btn--gold {
@@ -702,7 +714,21 @@ page {
 }
 
 .nt-seat--speaking {
-  box-shadow: 0 0 0 6rpx var(--gold), 0 0 28rpx 8rpx rgba(242, 179, 61, 0.45);
+  box-shadow: 0 0 0 6rpx var(--gold);
+}
+
+/* 轮到谁：外圈一层金光慢慢呼吸。只动这层光的透明度，座位大小、位置不变 */
+.nt-seat--speaking::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6rpx var(--gold), 0 0 32rpx 10rpx rgba(242, 179, 61, 0.55);
+  pointer-events: none;
+  animation: nt-breathe 1.8s ease-in-out infinite;
 }
 
 .nt-seat--out {
@@ -997,5 +1023,102 @@ page {
 
 .nt-scene__avatar-text {
   font-size: 80rpx;
+}
+
+/* ---------- 动效（克制：只动透明度、位置和缩放；所有手机同一套，不因身份不同而不同） ---------- */
+@keyframes nt-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nt-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes nt-pop-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes nt-pop-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.94); }
+}
+
+@keyframes nt-rise-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes nt-sink-out {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
+
+@keyframes nt-enter {
+  from { opacity: 0; transform: translateY(20rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nt-reveal {
+  from { opacity: 0; filter: blur(12rpx); transform: translateY(8rpx); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+
+@keyframes nt-breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes nt-flip {
+  from { transform: rotateY(180deg); }
+  to { transform: rotateY(0deg); }
+}
+
+/* 遮罩淡入、弹窗放大淡入、底部面板滑上来 */
+.nt-anim-fade {
+  animation: nt-fade-in 200ms ease-out both;
+}
+
+.nt-anim-pop {
+  animation: nt-pop-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nt-anim-rise {
+  animation: nt-rise-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 收起（只有统一弹窗 NtDialogHost 有：页面自己用 v-if 关的面板直接消失） */
+.nt-anim-fade-out {
+  animation: nt-fade-out 160ms ease-in both;
+}
+
+.nt-anim-pop-out {
+  animation: nt-pop-out 160ms ease-in both;
+}
+
+.nt-anim-sink {
+  animation: nt-sink-out 180ms ease-in both;
+}
+
+/* 列表一条条浮上来：模板里按序号给 animation-delay（utils/motion.js 的 enterDelay） */
+.nt-anim-enter {
+  animation: nt-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 阶段标题从模糊里浮现：模板上用 :key 绑标题，换标题就重播 */
+.nt-anim-reveal {
+  animation: nt-reveal 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 图片加载完再淡入：和 @load 一起用（utils/motion.js 的 createImageFade），没挂 @load 的图片别加 */
+.nt-img-fade {
+  opacity: 0;
+  transition: opacity 360ms ease-out;
+}
+
+.nt-img-fade.nt-img--in {
+  opacity: 1;
 }
 </style>

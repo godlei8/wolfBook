@@ -5,6 +5,7 @@
 // 头像是内联结构（自定义组件里不嵌组件）。
 import { computed, ref } from 'vue'
 import { gameLog } from '../../../utils/judge/game-log.js'
+import { enterDelay } from '../../../utils/motion.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -16,8 +17,8 @@ const log = computed(() => gameLog(props.snapshot))
 </script>
 
 <template>
-  <view class="jl-mask" @tap="emit('close')">
-    <view class="jl-sheet" @tap.stop>
+  <view class="jl-mask nt-anim-fade" @tap="emit('close')">
+    <view class="jl-sheet nt-anim-rise" @tap.stop>
       <view class="jl-head">
         <view class="jl-head__row">
           <text class="jl-head__title serif">对局记录</text>
@@ -37,7 +38,12 @@ const log = computed(() => gameLog(props.snapshot))
         <view v-if="!log.days.length" class="jl-empty">还没有记录</view>
 
         <block v-else-if="tab === 'day'">
-          <view v-for="day in log.days" :key="day.dayNo" class="jl-day">
+          <view
+            v-for="(day, dayIndex) in log.days"
+            :key="day.dayNo"
+            class="jl-day nt-anim-enter"
+            :style="{ animationDelay: enterDelay(dayIndex) }"
+          >
             <view class="jl-card jl-card--night">
               <view class="jl-card__head">
                 <text class="jl-card__icon jl-card__icon--moon">☾</text>
@@ -184,7 +190,13 @@ const log = computed(() => gameLog(props.snapshot))
 
         <block v-else>
           <view class="jl-people">
-            <view v-for="row in log.people" :key="row.person.seatNo" class="jl-person" :class="{ 'jl-person--me': row.me }">
+            <view
+              v-for="(row, rowIndex) in log.people"
+              :key="row.person.seatNo"
+              class="jl-person nt-anim-enter"
+              :class="{ 'jl-person--me': row.me }"
+              :style="{ animationDelay: enterDelay(rowIndex) }"
+            >
               <view
                 class="jl-av jl-av--l"
                 :class="[{ 'jl-av--dead': row.dead }, row.camp ? `jl-ring--${row.camp}` : '']"

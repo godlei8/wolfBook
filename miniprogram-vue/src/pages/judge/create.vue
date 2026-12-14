@@ -19,6 +19,10 @@ import {
   stepRule,
 } from '../../utils/judge/create-room.js'
 import { commonRules, commonRulesSummary } from '../../utils/judge/common-rules.js'
+import { createImageFade } from '../../utils/motion.js'
+
+// 立绘加载完再淡入
+const fade = createImageFade()
 
 const boards = ref([])
 const selectedBoardIndex = ref(-1)
@@ -218,7 +222,7 @@ onLoad((options) => {
             :class="`jc-preview__card--${art.slot}`"
           >
             <view class="nt-card__frame" :style="{ backgroundColor: art.accent }">
-              <image class="nt-card__img" :src="art.image" mode="aspectFill" webp />
+              <image class="nt-card__img nt-img-fade" :class="{ 'nt-img--in': fade.loaded[art.image] }" @load="fade.mark(art.image)" @error="fade.mark(art.image)" :src="art.image" mode="aspectFill" webp />
             </view>
           </view>
           <view class="jc-preview__plate">
@@ -358,7 +362,7 @@ onLoad((options) => {
       </view>
 
       <view class="nt-bar">
-        <view class="nt-btn nt-btn--gold jc-create" :class="{ 'nt-btn--disabled': creating || !selectedDetail }" @tap="createRoom">
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold jc-create" :class="{ 'nt-btn--disabled': creating || !selectedDetail }" @tap="createRoom">
           {{ creating ? '正在建房…' : '☾ 创建并进入房间' }}
         </view>
       </view>

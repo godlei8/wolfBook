@@ -144,7 +144,7 @@ function copyRoomCode() {
               <text class="nt-meta">房号</text>
               <text class="jr-room__digits serif">{{ snapshot.roomCode || '—' }}</text>
             </view>
-            <view class="nt-btn nt-btn--ghost nt-btn--small" @tap="copyRoomCode">复制</view>
+            <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost nt-btn--small" @tap="copyRoomCode">复制</view>
           </view>
           <view class="jr-room__board">
             <view class="jr-stack">
@@ -177,7 +177,7 @@ function copyRoomCode() {
           <text class="jl-swap__time">{{ banner.seconds }} 秒后失效</text>
         </view>
         <view class="jl-swap__buttons">
-          <view
+          <view hover-class="nt-btn--down" :hover-stay-time="70"
             v-for="button in banner.buttons"
             :key="button.action"
             class="nt-btn nt-btn--small"
@@ -238,19 +238,19 @@ function copyRoomCode() {
 
     <view class="nt-bar">
       <!-- 解散 / 离开放在操作栏最左边：一眼看得到，又不挤顶栏的标题 -->
-      <view
+      <view hover-class="nt-btn--down" :hover-stay-time="70"
         v-if="exit"
         class="nt-btn nt-btn--ghost jl-exitbtn"
         :class="[`jl-exitbtn--${exit.kind}`, { 'nt-btn--disabled': busy }]"
         @tap="tapExit"
       >{{ exit.label }}</view>
-      <view
+      <view hover-class="nt-btn--down" :hover-stay-time="70"
         v-if="action.secondary"
         class="nt-btn nt-btn--ghost jl-secondary"
         :class="{ 'nt-btn--disabled': busy }"
         @tap="tapSecondary"
       >{{ action.secondary.label }}</view>
-      <view
+      <view hover-class="nt-btn--down" :hover-stay-time="70"
         class="nt-btn jr-cta"
         :class="[action.kind === 'unready' || action.disabled ? 'nt-btn--ghost' : 'nt-btn--gold', { 'nt-btn--disabled': action.disabled || busy }]"
         @tap="tapMain"

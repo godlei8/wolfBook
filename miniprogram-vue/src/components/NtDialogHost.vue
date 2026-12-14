@@ -1,25 +1,41 @@
 <script setup>
 // 画 utils/dialog.js 的弹窗和底部弹出菜单（夜镇卡牌风格）。每个要弹窗的页面在模板最后放一个 <NtDialogHost />；
 // 页面里的视图组件直接调 utils/dialog.js 的 showModal / showActionSheet，不用自己嵌组件。
-import { dialogState, pick } from '../utils/dialog.js'
+// 打开时遮罩淡入、弹窗放大淡入 / 菜单从底下滑上来；关掉时回调马上走，画面再收起一小会儿（state.leaving）。
+import { computed, watch } from 'vue'
+import { dialogState, finishLeaving, pick } from '../utils/dialog.js'
 
 const state = dialogState
+const LEAVE_MS = 180
+const shown = computed(() => state.kind || state.leaving)
+const leaving = computed(() => !state.kind && Boolean(state.leaving))
+
+let leaveTimer = null
+watch(() => state.leaving, (value) => {
+  clearTimeout(leaveTimer)
+  if (value) leaveTimer = setTimeout(finishLeaving, LEAVE_MS)
+})
+
+function choose(choice) {
+  if (leaving.value) return
+  pick(choice)
+}
 </script>
 
 <template>
-  <view v-if="state.kind" class="dlg" @touchmove.stop.prevent>
-    <view class="dlg__scrim" @tap="pick('cancel')" />
+  <view v-if="shown" class="dlg" @touchmove.stop.prevent>
+    <view class="dlg__scrim" :class="leaving ? 'nt-anim-fade-out' : 'nt-anim-fade'" @tap="choose('cancel')" />
 
-    <view v-if="state.kind === 'modal'" class="dlg__card">
+    <view v-if="shown === 'modal'" class="dlg__card" :class="leaving ? 'nt-anim-pop-out' : 'nt-anim-pop'">
       <text v-if="state.title" class="dlg__title">{{ state.title }}</text>
       <text v-if="state.content" class="dlg__content">{{ state.content }}</text>
       <view class="dlg__buttons">
-        <view v-if="state.showCancel" class="dlg__btn dlg__btn--ghost" @tap="pick('cancel')">{{ state.cancelText }}</view>
-        <view class="dlg__btn" :class="state.danger ? 'dlg__btn--danger' : 'dlg__btn--gold'" @tap="pick('confirm')">{{ state.confirmText }}</view>
+        <view v-if="state.showCancel" class="dlg__btn dlg__btn--ghost" hover-class="nt-press-dim" :hover-stay-time="70" @tap="choose('cancel')">{{ state.cancelText }}</view>
+        <view class="dlg__btn" :class="state.danger ? 'dlg__btn--danger' : 'dlg__btn--gold'" hover-class="nt-press-dim" :hover-stay-time="70" @tap="choose('confirm')">{{ state.confirmText }}</view>
       </view>
     </view>
 
-    <view v-else class="dlg__sheet">
+    <view v-else class="dlg__sheet" :class="leaving ? 'nt-anim-sink' : 'nt-anim-rise'">
       <view class="dlg__handle" />
       <text v-if="state.title" class="dlg__sheet-title" :class="{ 'dlg__sheet-title--lead': state.content }">{{ state.title }}</text>
       <text v-if="state.content" class="dlg__sheet-content">{{ state.content }}</text>
@@ -29,10 +45,12 @@ const state = dialogState
           :key="index"
           class="dlg__item"
           :class="{ 'dlg__item--danger': item.danger }"
-          @tap="pick(index)"
+          hover-class="nt-press-dim"
+          :hover-stay-time="70"
+          @tap="choose(index)"
         >{{ item.label }}</view>
       </view>
-      <view class="dlg__btn dlg__btn--ghost dlg__cancel" @tap="pick('cancel')">取消</view>
+      <view class="dlg__btn dlg__btn--ghost dlg__cancel" hover-class="nt-press-dim" :hover-stay-time="70" @tap="choose('cancel')">取消</view>
     </view>
   </view>
 </template>

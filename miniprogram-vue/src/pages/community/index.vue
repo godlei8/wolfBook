@@ -131,7 +131,7 @@ onReachBottom(() => loadPosts({ append: true }))
           <text class="cm-banner__mark">TAVERN</text>
           <text class="cm-banner__title serif">酒馆</text>
         </view>
-        <view class="nt-btn nt-btn--gold nt-btn--small" @tap="createPost">＋ 发帖</view>
+        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--small" @tap="createPost">＋ 发帖</view>
       </view>
     </view>
 

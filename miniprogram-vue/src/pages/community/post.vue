@@ -144,7 +144,7 @@ onLoad((options) => {
     </view>
 
     <view class="nt-bar">
-      <view class="nt-btn nt-btn--gold cp-submit" :class="{ 'nt-btn--disabled': !canSubmit }" @tap="submitPost">
+      <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold cp-submit" :class="{ 'nt-btn--disabled': !canSubmit }" @tap="submitPost">
         {{ submitting ? '发布中…' : '发布到酒馆' }}
       </view>
     </view>
