@@ -1025,6 +1025,146 @@ page {
   font-size: 80rpx;
 }
 
+/* ---------- 牌桌铺满背景：夜里是当前角色立绘，白天是场景图；左右到屏幕边，座位浮在上面（所有人同一张，零场外） ---------- */
+.nt-stage--bleed {
+  position: relative;
+}
+
+.nt-stage--bleed .nt-stage__col,
+.nt-stage--bleed .nt-stage__center {
+  position: relative;
+  z-index: 1;
+}
+
+.nt-backdrop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+/* 立绘：宽度撑满、顶端对齐（脸在上面），超出的下半截裁掉 */
+.nt-backdrop__img {
+  width: 100%;
+  display: block;
+}
+
+/* 场景图：铺满、压暗，中间的字要看得清 */
+.nt-backdrop__img--scene {
+  height: 100%;
+  opacity: 0.5;
+}
+
+/* 左右两边压暗一点托住座位，上下渐隐到底色，和导航栏、标题行接上 */
+.nt-backdrop__shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background:
+    linear-gradient(90deg, rgba(21, 18, 28, 0.6) 0%, rgba(21, 18, 28, 0) 26%, rgba(21, 18, 28, 0) 74%, rgba(21, 18, 28, 0.6) 100%),
+    linear-gradient(180deg, #15121c 0%, rgba(21, 18, 28, 0) 9%, rgba(21, 18, 28, 0) 72%, #15121c 100%);
+}
+
+/* 白天中间的内容直接放在场景上，后面垫一团淡淡的暗色 */
+.nt-stage--bleed .nt-scene__body {
+  background: radial-gradient(ellipse at center, rgba(7, 6, 10, 0.5) 0%, rgba(7, 6, 10, 0) 70%);
+}
+
+/* ---------- 座位小头像：头像 + 右下角号码，能用头像的地方不只写数字 ---------- */
+.nt-faces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx 12rpx;
+}
+
+.nt-face {
+  position: relative;
+  flex-shrink: 0;
+  width: 44rpx;
+  height: 44rpx;
+}
+
+.nt-face__token {
+  width: 100%;
+  height: 100%;
+}
+
+.nt-face__token .nt-token__img {
+  border-width: 3rpx;
+  box-shadow: none;
+}
+
+.nt-face__token .nt-token__text {
+  border-width: 3rpx;
+  font-size: 20rpx;
+}
+
+.nt-face__no {
+  position: absolute;
+  right: -8rpx;
+  bottom: -6rpx;
+  min-width: 26rpx;
+  padding: 0 4rpx;
+  border-radius: 12rpx;
+  border: 2rpx solid var(--ink);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 16rpx;
+  font-weight: 900;
+  line-height: 22rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.nt-face--lg {
+  width: 64rpx;
+  height: 64rpx;
+}
+
+.nt-face--lg .nt-face__no {
+  min-width: 32rpx;
+  font-size: 20rpx;
+  line-height: 26rpx;
+}
+
+.nt-face--xl {
+  width: 150rpx;
+  height: 150rpx;
+}
+
+.nt-face--xl .nt-token__img,
+.nt-face--xl .nt-token__text {
+  border-width: 5rpx;
+}
+
+.nt-face--xl .nt-face__no {
+  right: -4rpx;
+  bottom: -4rpx;
+  min-width: 44rpx;
+  font-size: 26rpx;
+  line-height: 36rpx;
+  border-radius: 18rpx;
+}
+
+/* 中间卡片里「下一位 [头像]」「警上 [头像们]」这种一行 */
+.nt-scene__row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.nt-face--dead .nt-token__img {
+  filter: grayscale(1) brightness(0.6);
+}
+
 /* ---------- 动效（克制：只动透明度、位置和缩放；所有手机同一套，不因身份不同而不同） ---------- */
 @keyframes nt-fade-in {
   from { opacity: 0; }

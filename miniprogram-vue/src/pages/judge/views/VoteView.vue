@@ -7,6 +7,7 @@ import { voteResultPanel, votePanel } from '../../../utils/judge/day.js'
 import { judgeVotePanel } from '../../../utils/judge/judge-desk.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
+import { seatFaces } from '../../../utils/judge/seat-face.js'
 import { enterDelay, tickValue, TICK_MS } from '../../../utils/motion.js'
 
 const props = defineProps({
@@ -42,6 +43,11 @@ const verdict = computed(() => {
   return '没有人出局'
 })
 useStageFit(props, emit, () => layout.value.cardHeight)
+
+// 座位头像（头像 + 号码），能用头像的地方不只写数字
+function faces(seats) {
+  return seatFaces(props.snapshot, seats)
+}
 
 // 票型公布：明细里的票数从 0 跳到最终值（每次进票型公布放一遍）
 const tickElapsed = ref(TICK_MS)
@@ -81,7 +87,12 @@ function vote(targetSeatNo) {
 
 <template>
   <view class="nt-game">
-    <view class="nt-stage">
+    <view class="nt-stage nt-stage--bleed">
+      <!-- 场景图铺满整个牌桌（左右到屏幕边），座位和中间的内容浮在上面 -->
+      <view class="nt-backdrop">
+        <image class="nt-backdrop__img nt-backdrop__img--scene" src="/static/scenes/square.webp" mode="aspectFill" webp />
+        <view class="nt-backdrop__shade" />
+      </view>
       <view v-for="side in layout.sides" :key="side.key" class="nt-stage__col" :class="`nt-stage__col--${side.key}`" :style="{ gap: `${layout.gap}rpx` }">
         <view
           v-for="seat in side.seats"
@@ -103,18 +114,24 @@ function vote(targetSeatNo) {
         </view>
       </view>
 
-      <view class="nt-stage__center nt-card" :style="{ height: `${layout.cardHeight}rpx` }">
-        <image class="nt-scene__bg" src="/static/scenes/square.webp" mode="aspectFill" webp />
+      <view class="nt-stage__center" :style="{ height: `${layout.cardHeight}rpx` }">
         <view class="nt-scene__body">
           <block v-if="!result">
             <text class="nt-scene__kicker">{{ panel.stage === 'pk' ? 'PK 投票' : '放逐投票' }}</text>
             <text class="nt-scene__big">{{ info.votedCount || 0 }}/{{ info.voterCount || 0 }}</text>
             <text class="nt-scene__text">已投票</text>
-            <text v-if="panel.canVote" class="nt-scene__text">{{ picked ? `已选 ${picked} 号` : '点两侧的座位选人' }}</text>
+            <view v-if="panel.canVote && picked" class="nt-scene__row"><text class="nt-scene__text">已选</text><block v-for="face in faces([picked])" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
+            <text v-else-if="panel.canVote" class="nt-scene__text">点两侧的座位选人</text>
             <text v-else-if="panel.mine" class="nt-scene__text">{{ panel.mine }}</text>
           </block>
           <block v-else>
             <text class="nt-scene__kicker">票型</text>
+            <block v-for="face in faces([outcome.eliminatedSeat])" :key="face.seatNo">
+              <view class="nt-token nt-token--dead nt-scene__avatar">
+                <image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" />
+                <view v-else class="nt-token__text nt-scene__avatar-text">{{ face.initial }}</view>
+              </view>
+            </block>
             <text class="nt-scene__title">{{ verdict }}</text>
             <text v-if="outcome.martyrText" class="nt-scene__text">{{ outcome.martyrText }}</text>
           </block>
@@ -132,14 +149,14 @@ function vote(targetSeatNo) {
         <block v-if="!result && live">
           <text class="nt-game__lead">实时票型 · {{ panel.progress }}</text>
           <view v-for="row in live.rows" :key="row.seatNo" class="jd-tally">
-            <text class="jd-tally__label" :class="{ 'jd-tally__label--top': row.top }">{{ row.label }}</text>
+            <view class="jd-tally__face"><block v-for="face in faces([row.seatNo])" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
             <view class="jd-tally__track"><view class="jd-tally__bar" :class="{ 'jd-tally__bar--top': row.top }" :style="{ width: `${row.pct}%` }" /></view>
             <text class="jd-tally__count" :class="{ 'jd-tally__label--top': row.top }">{{ row.count }}</text>
           </view>
           <text v-if="!live.rows.length" class="nt-game__hint">还没人投</text>
           <view v-if="live.waiting.length" class="jd-waiting">
             <text class="jd-waiting__label">还没投</text>
-            <text class="jd-waiting__seats">{{ live.waiting.join('、') }} 号</text>
+            <view class="nt-faces jd-waiting__seats"><block v-for="face in faces(live.waiting)" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
             <text class="jd-waiting__hint">到点算弃票</text>
           </view>
         </block>
@@ -164,13 +181,15 @@ function vote(targetSeatNo) {
               class="jv-tally nt-anim-enter"
               :style="{ animationDelay: enterDelay(tallyIndex) }"
             >
-              <text class="jv-tally__target">{{ tally.targetSeatNo }} 号</text>
-              <text class="jv-tally__voters">← {{ tally.voters }}</text>
+              <view class="jv-tally__target"><block v-for="face in faces([tally.targetSeatNo])" :key="face.seatNo"><view class="nt-face nt-face--lg" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
+              <text class="jv-tally__arrow">←</text>
+              <view class="nt-faces jv-tally__voters"><block v-for="face in faces(tally.voterSeats)" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
               <text class="jv-tally__weight">{{ tickValue(tally.weight, tickElapsed) }} 票</text>
             </view>
             <view class="jv-tally jv-tally--abstain nt-anim-enter" :style="{ animationDelay: enterDelay(outcome.tallies.length) }">
               <text class="jv-tally__target">弃票</text>
-              <text class="jv-tally__voters">{{ outcome.abstain || '无' }}</text>
+              <view v-if="outcome.abstainSeats.length" class="nt-faces jv-tally__voters"><block v-for="face in faces(outcome.abstainSeats)" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
+              <text v-else class="jv-tally__none">无</text>
             </view>
           </view>
           <text class="nt-game__hint jv-next">座位左上角是得票数（警长 1.5 票）。{{ clock.seconds > 0 ? `${clock.seconds} 秒后自动继续` : '马上继续' }}</text>
@@ -264,9 +283,9 @@ function vote(targetSeatNo) {
 /* 一行：被投的人 · 投票人（可折行）· 票数 */
 .jv-tally {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 16rpx;
-  padding: 16rpx 20rpx;
+  padding: 12rpx 20rpx;
   border-radius: 16rpx;
   background: var(--panel-raised);
   text-align: left;
@@ -275,18 +294,30 @@ function vote(targetSeatNo) {
 .jv-tally__target {
   flex-shrink: 0;
   width: 80rpx;
-  font-family: var(--serif);
-  font-size: 30rpx;
-  font-weight: 900;
-  color: var(--gold);
+  font-size: 24rpx;
+  color: var(--text-3);
+}
+
+.jv-tally__arrow {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--text-4);
+}
+
+.jv-tally__none {
+  flex: 1;
+  font-size: 24rpx;
+  color: var(--text-3);
+}
+
+.jd-tally__face {
+  width: 64rpx;
+  flex-shrink: 0;
 }
 
 .jv-tally__voters {
   flex: 1;
   min-width: 0;
-  font-size: 24rpx;
-  line-height: 1.5;
-  color: var(--text-2);
 }
 
 .jv-tally__weight {

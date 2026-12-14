@@ -139,7 +139,10 @@ export function tonightRows(snapshot, board = null) {
       if (!action) return `${seat}→?`
       return actionCode(action) === 'kill' && action.targetSeatNo ? `${seat}→${action.targetSeatNo}` : `${seat}→空刀`
     })
-    rows.push({ role: '狼人', seats: wolves, state: `刀口 ${knifeText(knives, wolves)} · ${picks.join('，')}` })
+    // 狼都刀同一个人时只说几狼一致，不一只只列（法官面板一行放得下）
+    const targets = wolves.map((seat) => knives.get(seat)).map((action) => (action && actionCode(action) === 'kill' ? action.targetSeatNo : null))
+    const agreed = wolves.length > 1 && targets[0] && targets.every((target) => target === targets[0])
+    rows.push({ role: '狼人', seats: wolves, state: `刀口 ${knifeText(knives, wolves)} · ${agreed ? `${wolves.length} 狼一致` : picks.join('，')}` })
   }
 
   // 狼美人刀完单独一行魅惑（只写魅惑，她的刀已经在狼人那一行）

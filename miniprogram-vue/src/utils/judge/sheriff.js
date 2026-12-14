@@ -89,6 +89,9 @@ export function announcePanel(snapshot, now = Date.now()) {
     deaths,
     text: deaths.length ? `昨晚 ${deaths.join('、')} 号出局` : '昨晚是平安夜',
     announcement: snapshot?.latestAnnouncement || '',
+    // 面板分行画警长和方向，后端那句话只在今天直接天黑（警上自爆）这种特殊日子才显示
+    note: snapshot?.nightNext ? snapshot?.latestAnnouncement || '' : '',
+    orderLabel: chosenLabel,
     sheriffSeat,
     canChooseOrder,
     orderOptions,

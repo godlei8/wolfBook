@@ -7,6 +7,7 @@ import { dayNews, speechPanel } from '../../../utils/judge/day.js'
 import { judgeRecap } from '../../../utils/judge/judge-desk.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
+import { seatFaces } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -28,7 +29,14 @@ const clock = computed(() => countdown(props.snapshot.phaseDeadline, props.now, 
 const speaker = computed(() => (props.snapshot.players || []).find((player) => player.seatNo && player.seatNo === panel.value.speakerSeat) || null)
 const overtime = computed(() => Boolean(props.snapshot.phaseDeadline) && clock.value.seconds === 0 && !props.snapshot.paused)
 const nextSeat = computed(() => panel.value.nextSeat)
+// 下一个就轮到我：底下那句用金色
+const soon = computed(() => Boolean(nextSeat.value) && nextSeat.value === props.snapshot.selfPlayer?.seatNo)
 useStageFit(props, emit, () => layout.value.cardHeight)
+
+// 座位头像（头像 + 号码），能用头像的地方不只写数字
+function faces(seats) {
+  return seatFaces(props.snapshot, seats)
+}
 
 function seatClass(seat) {
   return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
@@ -49,7 +57,12 @@ function endSpeech() {
 
 <template>
   <view class="nt-game">
-    <view class="nt-stage">
+    <view class="nt-stage nt-stage--bleed">
+      <!-- 场景图铺满整个牌桌（左右到屏幕边），座位和中间的内容浮在上面 -->
+      <view class="nt-backdrop">
+        <image class="nt-backdrop__img nt-backdrop__img--scene" src="/static/scenes/square.webp" mode="aspectFill" webp />
+        <view class="nt-backdrop__shade" />
+      </view>
       <view v-for="side in layout.sides" :key="side.key" class="nt-stage__col" :class="`nt-stage__col--${side.key}`" :style="{ gap: `${layout.gap}rpx` }">
         <view
           v-for="seat in side.seats"
@@ -71,8 +84,7 @@ function endSpeech() {
         </view>
       </view>
 
-      <view class="nt-stage__center nt-card" :style="{ height: `${layout.cardHeight}rpx` }">
-        <image class="nt-scene__bg" src="/static/scenes/square.webp" mode="aspectFill" webp />
+      <view class="nt-stage__center" :style="{ height: `${layout.cardHeight}rpx` }">
         <view class="nt-scene__body">
           <block v-if="speaker">
             <text class="nt-scene__kicker">正在发言</text>
@@ -83,7 +95,7 @@ function endSpeech() {
             <text class="nt-scene__title">{{ speaker.seatNo }} 号</text>
             <text class="nt-scene__text">{{ speaker.nickname }}</text>
             <text v-if="overtime" class="js-over">时间到了，请尽快结束</text>
-            <text v-else-if="nextSeat" class="nt-scene__text">下一位 {{ nextSeat }} 号</text>
+            <view v-else-if="nextSeat" class="nt-scene__row"><text class="nt-scene__text">下一位</text><block v-for="face in faces([nextSeat])" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
           </block>
           <block v-else>
             <text class="nt-scene__icon">☀</text>
@@ -105,13 +117,15 @@ function endSpeech() {
           <text class="js-direction__text serif">{{ panel.directionText }}</text>
         </view>
         <text v-if="news" class="jv-news">{{ news }}</text>
-        <view v-if="panel.isSpeaker" class="nt-game__buttons">
-          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
-        </view>
         <view v-if="recap" class="jd-recap">
           <text class="jd-recap__label">昨晚（只有你知道）</text>
           <text class="jd-recap__text">{{ recap }}</text>
         </view>
+        <!-- 面板底部：发言的人是「结束发言」，其他玩家是自己还要等几位，法官是操作提示 -->
+        <view v-if="panel.isSpeaker" class="nt-game__buttons">
+          <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
+        </view>
+        <text v-else-if="panel.waitText" class="js-wait" :class="{ 'js-wait--soon': soon }">{{ panel.waitText }}</text>
         <text v-if="snapshot.judgeViewer" class="jd-hint">座位左上角是发言顺序 · 到点自动换人 · 点座位可以点杀</text>
       </view>
     </view>
@@ -162,6 +176,23 @@ function endSpeech() {
   font-size: 26rpx;
   font-weight: 700;
   color: var(--camp-wolf);
+}
+
+/* 还没轮到的玩家：贴在面板底部一句，和发言的人的「结束发言」在同一个位置 */
+.js-wait {
+  margin-top: auto;
+  padding: 20rpx 24rpx;
+  border-radius: 18rpx;
+  background: var(--panel-sunk);
+  font-size: 28rpx;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.js-wait--soon {
+  font-weight: 700;
+  color: var(--gold);
 }
 
 .js-direction {

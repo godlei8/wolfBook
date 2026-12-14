@@ -8,6 +8,7 @@ import { pendingPanel } from '../../../utils/judge/pending.js'
 import { dayNews } from '../../../utils/judge/day.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
+import { seatFaces } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -36,6 +37,11 @@ const clock = computed(() => countdown(props.snapshot.pending?.deadline || props
 const picked = computed(() => (panel.value.needsTarget && panel.value.targets.includes(selection.value) ? selection.value : 0))
 useStageFit(props, emit, () => layout.value.cardHeight)
 
+// 座位头像（头像 + 号码），能用头像的地方不只写数字
+function faces(seats) {
+  return seatFaces(props.snapshot, seats)
+}
+
 function seatClass(seat) {
   return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
 }
@@ -57,7 +63,12 @@ function tapButton(button) {
 
 <template>
   <view class="nt-game">
-    <view class="nt-stage">
+    <view class="nt-stage nt-stage--bleed">
+      <!-- 场景图铺满整个牌桌（左右到屏幕边），座位和中间的内容浮在上面 -->
+      <view class="nt-backdrop">
+        <image class="nt-backdrop__img nt-backdrop__img--scene" src="/static/scenes/moon.webp" mode="aspectFill" webp />
+        <view class="nt-backdrop__shade" />
+      </view>
       <view v-for="side in layout.sides" :key="side.key" class="nt-stage__col" :class="`nt-stage__col--${side.key}`" :style="{ gap: `${layout.gap}rpx` }">
         <view
           v-for="seat in side.seats"
@@ -79,8 +90,7 @@ function tapButton(button) {
         </view>
       </view>
 
-      <view class="nt-stage__center nt-card" :style="{ height: `${layout.cardHeight}rpx` }">
-        <image class="nt-scene__bg" src="/static/scenes/moon.webp" mode="aspectFill" webp />
+      <view class="nt-stage__center" :style="{ height: `${layout.cardHeight}rpx` }">
         <view class="nt-scene__body">
           <block v-if="panel.kind === 'waiting'">
             <text class="nt-scene__icon">☾</text>
@@ -89,10 +99,20 @@ function tapButton(button) {
           </block>
           <block v-else>
             <text class="nt-scene__kicker">{{ panel.kind === 'last_words' ? '遗言' : '出局' }}</text>
+            <!-- 遗言是公开的：中间放留遗言的人的头像（灰色，已出局） -->
+            <block v-if="panel.kind === 'last_words'">
+              <block v-for="face in faces([snapshot.currentPending && snapshot.currentPending.seatNo])" :key="face.seatNo">
+                <view class="nt-token nt-token--dead nt-scene__avatar">
+                  <image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" />
+                  <view v-else class="nt-token__text nt-scene__avatar-text">{{ face.initial }}</view>
+                </view>
+              </block>
+            </block>
             <text class="nt-scene__title">{{ panel.title }}</text>
             <block v-if="panel.needsTarget">
-              <text class="nt-scene__big">{{ picked || '?' }}</text>
-              <text class="nt-scene__text">{{ picked ? `已选 ${picked} 号` : '点两侧的座位选人' }}</text>
+              <block v-if="picked"><block v-for="face in faces([picked])" :key="face.seatNo"><view class="nt-face nt-face--xl" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></block>
+              <text v-else class="nt-scene__big">?</text>
+              <text class="nt-scene__text">{{ picked ? '已选' : '点两侧的座位选人' }}</text>
             </block>
           </block>
         </view>

@@ -145,3 +145,28 @@ test('theVoteResultSaysWhoDiedWithAnExiledBeauty', () => {
   const plain = [{ dayNo: 2, exile: [{ tallies: [], abstainSeatNos: [], eliminatedSeatNo: 5 }], skills: [] }]
   assert.equal(voteResultPanel(room('vote_result', me(1), { rounds: plain })).martyrText, '')
 })
+
+test('playersWhoAreNotSpeakingSeeWhenTheirTurnComes', () => {
+  // 发言面板底下一句：还要等几位、下一个就是你、已经发过言了；发言的人是「结束发言」按钮，法官和出局的人没有这句
+  const speech = { order: [3, 4, 5, 1, 2], index: 1 }
+  const wait = (self, extra = {}) => speechPanel(room('day_speech', self, { speech, ...extra })).waitText
+  assert.equal(wait(me(4)), '')
+  assert.equal(wait(me(5)), '下一个就轮到你')
+  assert.equal(wait(me(2)), '再过 3 位轮到你')
+  assert.equal(wait(me(3)), '你已经发过言了')
+  assert.equal(wait(me(6, false)), '')
+  assert.equal(wait(null, { judgeViewer: true }), '')
+  // PK 发言只有平票的人说，其他人不用等
+  assert.equal(wait(me(1), { speech: { order: [3, 4], index: 0, pk: true } }), '这一轮你不用发言')
+  // 还没开始发言（没有顺序）时什么都不说
+  assert.equal(speechPanel(room('day_speech', me(1))).waitText, '')
+})
+
+test('voteResultListsVotersAsSeatsForTheAvatars', () => {
+  // 票型明细用头像画：投票人和弃票的人都给座位号数组
+  const rounds = [{ dayNo: 2, exile: [{ eliminatedSeatNo: 3, tallies: [{ targetSeatNo: 3, weight: 2, voterSeatNos: [1, 2] }], abstainSeatNos: [5] }] }]
+  const outcome = voteResultPanel(room('vote_result', me(1), { rounds }))
+  assert.deepEqual(outcome.tallies[0].voterSeats, [1, 2])
+  assert.equal(outcome.tallies[0].voters, '1、2')
+  assert.deepEqual(outcome.abstainSeats, [5])
+})

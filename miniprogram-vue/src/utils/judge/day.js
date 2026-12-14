@@ -9,6 +9,17 @@ function aliveSelf(snapshot) {
 
 const DIRECTION_TEXT = { left: '警左', right: '警右', dead_left: '死左', dead_right: '死右' }
 
+/** 还没轮到的玩家面板底下那一句：只说自己还要等几位，不列整个顺序。发言的人、法官、出局的人没有。 */
+function waitText(snapshot, order, index) {
+  if (!aliveSelf(snapshot) || !order.length) return ''
+  const mine = order.indexOf(snapshot.selfPlayer.seatNo)
+  if (mine < 0) return '这一轮你不用发言'
+  if (mine < index) return '你已经发过言了'
+  if (mine === index) return ''
+  if (mine === index + 1) return '下一个就轮到你'
+  return `再过 ${mine - index} 位轮到你`
+}
+
 /** 白天发言：不列整个顺序（用户给定），只提示方向；后端随机起点时（direction 为空）说从几号开始。 */
 export function speechPanel(snapshot) {
   const order = snapshot?.speech?.order || []
@@ -20,6 +31,7 @@ export function speechPanel(snapshot) {
     nextSeat: order[index + 1] || null,
     directionText: snapshot?.speech?.pk ? 'PK 发言' : DIRECTION_TEXT[direction] || (order.length ? `从 ${order[0]} 号开始` : ''),
     isSpeaker: Boolean(speakerSeat) && aliveSelf(snapshot) && snapshot.selfPlayer.seatNo === speakerSeat,
+    waitText: waitText(snapshot, order, index),
     // 发言时长只有 30 秒时一开始就剩 30 秒，那就只在最后 10 秒变红
     warnAt: Number(snapshot?.rules?.speechSeconds || 120) > 30 ? 30 : 10,
   }
@@ -69,8 +81,10 @@ export function voteResultPanel(snapshot) {
       targetSeatNo: tally.targetSeatNo,
       weight: tally.weight,
       voters: (tally.voterSeatNos || []).join('、'),
+      voterSeats: [...(tally.voterSeatNos || [])],
     })),
     abstain: (last?.abstainSeatNos || []).join('、'),
+    abstainSeats: [...(last?.abstainSeatNos || [])],
     eliminatedSeat: eliminated,
     martyrText: martyrs.length ? `${martyrs.join('、')} 号殉情` : '',
     revealedIdiot: idiot ? idiot.actorSeatNo : null,

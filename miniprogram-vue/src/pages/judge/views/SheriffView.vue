@@ -6,6 +6,7 @@ import { countdown, phaseTitle } from '../../../utils/judge/room-view.js'
 import { sheriffPanel } from '../../../utils/judge/sheriff.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
+import { seatFaces } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -30,6 +31,11 @@ const speaker = computed(() => (props.snapshot.players || []).find((player) => p
 const picked = computed(() => (panel.value.canVote && panel.value.targets.includes(selection.value) ? selection.value : 0))
 const info = computed(() => props.snapshot.dayInfo || {})
 useStageFit(props, emit, () => layout.value.cardHeight)
+
+// 座位头像（头像 + 号码），能用头像的地方不只写数字
+function faces(seats) {
+  return seatFaces(props.snapshot, seats)
+}
 
 function seatClass(seat) {
   return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
@@ -62,7 +68,12 @@ function vote() {
 
 <template>
   <view class="nt-game">
-    <view class="nt-stage">
+    <view class="nt-stage nt-stage--bleed">
+      <!-- 场景图铺满整个牌桌（左右到屏幕边），座位和中间的内容浮在上面 -->
+      <view class="nt-backdrop">
+        <image class="nt-backdrop__img nt-backdrop__img--scene" src="/static/scenes/square.webp" mode="aspectFill" webp />
+        <view class="nt-backdrop__shade" />
+      </view>
       <view v-for="side in layout.sides" :key="side.key" class="nt-stage__col" :class="`nt-stage__col--${side.key}`" :style="{ gap: `${layout.gap}rpx` }">
         <view
           v-for="seat in side.seats"
@@ -84,8 +95,7 @@ function vote() {
         </view>
       </view>
 
-      <view class="nt-stage__center nt-card" :style="{ height: `${layout.cardHeight}rpx` }">
-        <image class="nt-scene__bg" src="/static/scenes/square.webp" mode="aspectFill" webp />
+      <view class="nt-stage__center" :style="{ height: `${layout.cardHeight}rpx` }">
         <view class="nt-scene__body">
           <block v-if="panel.stage === 'signup'">
             <text class="nt-scene__icon">★</text>
@@ -99,13 +109,18 @@ function vote() {
               <view v-else class="nt-token__text nt-scene__avatar-text">{{ (speaker.nickname || '').slice(0, 1) }}</view>
             </view>
             <text class="nt-scene__title">{{ speaker ? `${speaker.seatNo} 号 ${speaker.nickname}` : '等待发言' }}</text>
-            <text class="nt-scene__text">警上：{{ panel.candidates.join('、') || '无' }} 号</text>
+            <view class="nt-scene__row">
+              <text class="nt-scene__text">警上</text>
+              <view v-if="panel.candidates.length" class="nt-faces"><block v-for="face in faces(panel.candidates)" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
+              <text v-else class="nt-scene__text">无</text>
+            </view>
           </block>
           <block v-else>
             <text class="nt-scene__kicker">{{ panel.stage === 'pk' ? '警长 PK' : '警长投票' }}</text>
             <text class="nt-scene__big">{{ info.votedCount || 0 }}/{{ info.voterCount || 0 }}</text>
             <text class="nt-scene__text">已投票</text>
-            <text v-if="panel.canVote" class="nt-scene__text">{{ picked ? `已选 ${picked} 号` : '点两侧带「警」的座位' }}</text>
+            <view v-if="panel.canVote && picked" class="nt-scene__row"><text class="nt-scene__text">已选</text><block v-for="face in faces([picked])" :key="face.seatNo"><view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block></view>
+            <text v-else-if="panel.canVote" class="nt-scene__text">点两侧带「警」的座位</text>
           </block>
         </view>
       </view>

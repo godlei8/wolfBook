@@ -118,16 +118,20 @@ test('nightSeatsKeepWolfAndJudgeBadges', () => {
   assert.equal(seatsOf(stageLayout(room('day_speech', me(1)), 'speech')).get(5).role, '', '玩家看不到身份')
 })
 
-test('seatsStayTheSameWithOrWithoutTheBar', () => {
-  // 没有底部操作栏时面板往下多占操作栏那块（200rpx + 安全区 - 32rpx 底边），牌桌高度和有操作栏时一样，座位不跳
+test('thePanelIsTheSameHeightWithOrWithoutTheBar', () => {
+  // 面板区所有人一样高（380rpx）；没有底部操作栏的人（对局中的玩家）把操作栏那块让给牌桌，座位和立绘更大
   assert.equal(gameAreaStyle(true), 'height: 380rpx')
-  assert.equal(gameAreaStyle(false), 'height: calc(380rpx + var(--bar-space) - 32rpx)')
-  const shared = { cardHeight: 652, current: 0, windowHeight: 844, windowWidth: 390, safeBottom: 0 }
-  const rpx = 390 / 750
-  const top = 600 - 380 * rpx
-  const withBar = fitStageHeight({ ...shared, bar: true, bottom: top + 380 * rpx })
-  const withoutBar = fitStageHeight({ ...shared, bar: false, bottom: top + (380 + 200 - 32) * rpx })
-  assert.ok(Math.abs(withBar - withoutBar) <= 1, `${withBar} vs ${withoutBar}`)
+  assert.equal(gameAreaStyle(false), 'height: 380rpx')
+  const shared = { cardHeight: 652, current: 0, bottom: 600, windowHeight: 844, windowWidth: 390, safeBottom: 0 }
+  const withBar = fitStageHeight({ ...shared, bar: true })
+  const withoutBar = fitStageHeight({ ...shared, bar: false })
+  assert.ok(Math.abs(withoutBar - withBar - (200 - 32)) <= 1, `${withBar} vs ${withoutBar}`)
+})
+
+test('withoutTheBarThePanelStaysAboveTheHomeIndicator', () => {
+  // 没有操作栏时面板贴底，底下留 32rpx 再加安全区（iPhone 的横条），不压在横条上
+  const base = { cardHeight: 652, current: 0, bottom: 600, windowHeight: 844, windowWidth: 390, bar: false }
+  assert.equal(fitStageHeight({ ...base, safeBottom: 34 }), Math.floor(652 + (844 - 32 * 390 / 750 - 34 - 600) * 750 / 390))
 })
 
 test('fitGrowsTheStageToTheScreenBottom', () => {

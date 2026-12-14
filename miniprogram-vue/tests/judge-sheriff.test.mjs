@@ -119,3 +119,14 @@ test('signupShowsWhatIChose', () => {
   assert.equal(up.choice, 'up')
   assert.equal(up.choiceText, '你报名上警了，截止前还能改')
 })
+
+test('theAnnouncePanelSpellsThingsOutWithoutTheRawSentence', () => {
+  // 天亮面板分行画：警长（头像）、警长选的方向；后端那句「2号当选警长。昨夜出局：1号」只在警上自爆这种特殊日子才显示
+  const extra = { sheriffSeatNo: 2, latestAnnouncement: '2号当选警长。昨夜出局：1号', rounds: [{ dayNo: 1, nightDeaths: [1] }] }
+  const waiting = announcePanel(room('day_announce', me(3), extra))
+  assert.equal(waiting.orderLabel, '')
+  assert.equal(waiting.note, '')
+  assert.equal(announcePanel(room('day_announce', me(3), { ...extra, sheriffOrder: 'right' })).orderLabel, '警右')
+  const exploded = announcePanel(room('day_announce', me(3), { ...extra, sheriffSeatNo: null, nightNext: true, latestAnnouncement: '竞选推迟到明天' }))
+  assert.equal(exploded.note, '竞选推迟到明天')
+})

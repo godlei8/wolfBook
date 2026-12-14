@@ -327,3 +327,61 @@ test('theBeautyCharmsAnyoneButHerselfOrLastNightsPick', () => {
   assert.equal(done.done, '已魅惑 6 号')
   assert.deepEqual(done.buttons, [])
 })
+
+test('witchSeesEachPotionAsAVial', () => {
+  // 两瓶药各一张卡：能用 / 今晚用了 / 一晚只能用一瓶 / 已用完，下面一句说清楚
+  const potions = (nightInfo, selfSeat = 3) => nightPanel(night('witch', '女巫', me(selfSeat), { line: 'x', nightInfo })).potions
+    .map((potion) => [potion.key, potion.name, potion.state, potion.note])
+  assert.deepEqual(potions({ knifeSeat: 7, antidote: true, poison: true }), [
+    ['antidote', '解药', 'ready', '可以救 7 号'],
+    ['poison', '毒药', 'ready', '可以毒一人'],
+  ])
+  assert.deepEqual(potions({ knifeSeat: 3, antidote: true, poison: true }).map((row) => row[3]), ['不能自救', '可以毒一人'])
+  assert.deepEqual(potions({ knifeSeat: null, antidote: true, poison: false }).map((row) => [row[2], row[3]]), [['ready', '今晚用不上'], ['empty', '已用完']])
+  assert.deepEqual(potions({ knifeSeat: 7, antidote: true, poison: true, myAction: 'save', myTarget: 7 }).map((row) => [row[2], row[3]]), [
+    ['tonight', '今晚救了 7 号'], ['locked', '一晚只能用一瓶'],
+  ])
+  assert.deepEqual(potions({ knifeSeat: 7, antidote: true, poison: true, myAction: 'poison', myTarget: 5 }).map((row) => [row[2], row[3]]), [
+    ['locked', '一晚只能用一瓶'], ['tonight', '今晚毒了 5 号'],
+  ])
+  assert.deepEqual(potions({ knifeSeat: null, antidote: false, poison: true }).map((row) => [row[2], row[3]]), [['empty', '已用完'], ['ready', '可以毒一人']])
+})
+
+test('witchStillSeesTheKnifeAfterSavingTonight', () => {
+  // 今晚刚用掉解药：刀口照样显示（不是「解药已用完，不再告知刀口」）
+  const saved = nightPanel(night('witch', '女巫', me(3), { line: 'x', nightInfo: { knifeSeat: 1, antidote: true, poison: true, myAction: 'save', myTarget: 1 } }))
+  assert.equal(saved.knifeText, '1 号被刀')
+  assert.deepEqual(saved.knife, { state: 'seat', seat: 1 })
+  const peace = nightPanel(night('witch', '女巫', me(3), { line: 'x', nightInfo: { knifeSeat: null, antidote: true, poison: true } }))
+  assert.deepEqual(peace.knife, { state: 'peace', seat: null })
+  const hidden = nightPanel(night('witch', '女巫', me(3), { line: 'x', nightInfo: { knifeSeat: null, antidote: false, poison: true } }))
+  assert.deepEqual(hidden.knife, { state: 'hidden', seat: null })
+})
+
+test('checkersGetAResultCard', () => {
+  // 预言家：座位 + 好人 / 狼人；通灵师：座位 + 具体身份
+  assert.equal(nightPanel(night('seer', '预言家', me(4), { line: 'x' })).check, null)
+  assert.deepEqual(nightPanel(night('seer', '预言家', me(4), { line: 'x', nightInfo: { checkedSeat: 6, checkResult: '狼人', myAction: 'check', myTarget: 6 } })).check,
+    { seat: 6, verdict: '狼人', tone: 'wolf' })
+  assert.deepEqual(nightPanel(night('seer', '预言家', me(4), { line: 'x', nightInfo: { checkedSeat: 3, checkResult: '好人', myAction: 'check', myTarget: 3 } })).check,
+    { seat: 3, verdict: '好人', tone: 'ok' })
+  assert.deepEqual(nightPanel(night('psychic', '通灵师', me(4), { line: 'x', nightInfo: { checkedSeat: 2, identityResult: '女巫', myAction: 'check', myTarget: 2 } })).check,
+    { seat: 2, verdict: '女巫', tone: 'role' })
+})
+
+test('guardAndCharmShowLastNightAndTonight', () => {
+  const guard = nightPanel(night('guard', '守卫', me(2), { line: 'x', nightInfo: { lastGuardSeat: 5, myAction: 'guard', myTarget: 6 } }))
+  assert.deepEqual([guard.lastSeat, guard.target], [5, 6])
+  const fresh = nightPanel(night('guard', '守卫', me(2), { line: 'x' }))
+  assert.deepEqual([fresh.lastSeat, fresh.target], [null, null])
+  const charm = nightPanel(night('charm', '狼美人', me(2), { line: 'x', nightInfo: { lastCharmSeat: 4, myAction: 'charm', myTarget: 7 } }))
+  assert.deepEqual([charm.lastSeat, charm.target], [4, 7])
+})
+
+test('wolfRowsCarryTheirTargetsForTheChips', () => {
+  const panel = nightPanel(night('wolf', '狼人', me(1), { line: 'x', nightInfo: {
+    teammateSeats: [2], wolfPicks: [{ seatNo: 1, targetSeatNo: 7, decided: true, confirmed: true }, { seatNo: 2, targetSeatNo: null, decided: false }],
+  } }))
+  assert.deepEqual(panel.rows.map((row) => [row.seatNo, row.targetSeatNo, row.state]), [[1, 7, 'confirmed'], [2, null, 'waiting']])
+  assert.deepEqual([panel.knife.seat, panel.knife.count], [7, 1])
+})

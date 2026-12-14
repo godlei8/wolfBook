@@ -13,11 +13,11 @@ import { judgeSeatMarks } from './judge-desk.js'
 export const GAME_PANEL_HEIGHT = 380
 
 /**
- * 面板区的行内样式。没有底部操作栏时（夜里的玩家、出局待办）面板往下多占操作栏那块，
- * 牌桌（座位、立绘）的高度和有操作栏时一样：整局白天黑夜座位位置、大小都不变。
+ * 面板区的行内样式：所有人一样高。没有底部操作栏的人（对局中的玩家）面板照样贴底，
+ * 操作栏那块让给牌桌（fitStageHeight 量出来），整局对这个人来说座位位置、大小都不变。
  */
-export function gameAreaStyle(bar) {
-  return bar ? `height: ${GAME_PANEL_HEIGHT}rpx` : `height: calc(${GAME_PANEL_HEIGHT}rpx + var(--bar-space) - 32rpx)`
+export function gameAreaStyle() {
+  return `height: ${GAME_PANEL_HEIGHT}rpx`
 }
 
 const NONE = { tappable: [], selected: 0, dimOthers: false }
@@ -143,13 +143,13 @@ export function stageLayout(snapshot, view, { selection = 0, stageHeight = 0 } =
 }
 
 /**
- * 量出视图底边后，算座位列和中间卡片该有多高才能贴到屏幕底（有操作栏时给它留 200rpx + 安全区）。
+ * 量出视图底边后，算座位列和中间卡片该有多高才能贴到屏幕底（有操作栏时给它留 200rpx，没有留 32rpx 底边，都再加安全区）。
  * 差几 rpx 或和现在一样返回 null（不用改）。
  */
 export function fitStageHeight({ cardHeight, current = 0, bottom, windowHeight, windowWidth, bar, safeBottom = 0 }) {
   if (!windowHeight || !windowWidth) return null
   const pxToRpx = 750 / windowWidth
-  const reserve = bar ? 200 / pxToRpx + safeBottom : 32 / pxToRpx
+  const reserve = (bar ? 200 : 32) / pxToRpx + safeBottom
   const free = (windowHeight - reserve - bottom) * pxToRpx
   const next = Math.max(0, Math.floor(cardHeight + free))
   if (Math.abs(next - cardHeight) <= 4 || next === current) return null

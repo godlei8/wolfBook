@@ -31,7 +31,7 @@ function knifeOf(picks) {
   const top = Math.max(...counts.values())
   const leaders = [...counts.entries()].filter(([, count]) => count === top).map(([seat]) => seat)
   if (leaders.length > 1) return { seat: null, text: '平票 · 随机' }
-  return { seat: leaders[0], text: `${seatText(leaders[0])} · ${top} 票` }
+  return { seat: leaders[0], count: top, text: `${seatText(leaders[0])} · ${top} 票` }
 }
 
 function targetButton(action, verb, selection, extra = {}) {
@@ -148,12 +148,33 @@ function wolfPanel(snapshot, selection) {
     rows: picks.map((pick) => ({
       seatNo: pick.seatNo,
       me: pick.seatNo === self.seatNo,
+      targetSeatNo: pick.decided ? pick.targetSeatNo || null : null,
+      state: pick.confirmed ? 'confirmed' : pick.decided ? 'picked' : 'waiting',
       text: (!pick.decided ? '还没选' : pick.targetSeatNo ? seatText(pick.targetSeatNo) : '空刀') + (pick.confirmed ? ' ✓' : ''),
     })),
     knife: knifeOf(picks),
     done: confirmed ? (allConfirmed ? '都确定了，5 秒后结束' : '已确定，等队友确定') : '',
     buttons,
   }
+}
+
+/**
+ * 女巫的两瓶药，各一张卡：ready 能用、tonight 今晚用了、locked 今晚用了另一瓶（一晚只能用一瓶）、empty 已用完。
+ */
+function witchPotions(info, { hadAntidote, hadPoison, knifeSeat, canSave, selfSeat }) {
+  const usedTonight = info.myAction === 'save' || info.myAction === 'poison'
+  const potion = (key, name, had, ready) => {
+    if (!had) return { key, name, state: 'empty', note: '已用完' }
+    if (info.myAction === (key === 'antidote' ? 'save' : 'poison')) {
+      return { key, name, state: 'tonight', note: `今晚${key === 'antidote' ? '救' : '毒'}了 ${seatText(info.myTarget)}` }
+    }
+    if (usedTonight) return { key, name, state: 'locked', note: '一晚只能用一瓶' }
+    return { key, name, state: 'ready', note: ready() }
+  }
+  return [
+    potion('antidote', '解药', hadAntidote, () => (canSave ? `可以救 ${seatText(knifeSeat)}` : knifeSeat === selfSeat && knifeSeat ? '不能自救' : '今晚用不上')),
+    potion('poison', '毒药', hadPoison, () => '可以毒一人'),
+  ]
 }
 
 /**
@@ -173,7 +194,8 @@ export function nightPanel(snapshot, selection = 0) {
 
   if (kind === 'psychic') {
     const result = info.checkedSeat ? `${seatText(info.checkedSeat)}是${info.identityResult || ''}` : ''
-    return { kind, result, done, buttons: done ? [] : [targetButton('check', '查验', selection)] }
+    const check = info.checkedSeat ? { seat: info.checkedSeat, verdict: info.identityResult || '', tone: 'role' } : null
+    return { kind, result, check, done, buttons: done ? [] : [targetButton('check', '查验', selection)] }
   }
 
   if (kind === 'idle') {
@@ -183,8 +205,10 @@ export function nightPanel(snapshot, selection = 0) {
   if (kind === 'witch') {
     const knifeSeat = info.knifeSeat || null
     // 今晚刚用的药要等天亮才扣，这里按本人今晚的提交先扣掉（实测问题 4）
-    const antidote = info.antidote !== false && info.myAction !== 'save'
-    const poison = info.poison !== false && info.myAction !== 'poison'
+    const hadAntidote = info.antidote !== false
+    const hadPoison = info.poison !== false
+    const antidote = hadAntidote && info.myAction !== 'save'
+    const poison = hadPoison && info.myAction !== 'poison'
     const canSave = antidote && Boolean(knifeSeat) && (knifeSeat !== self.seatNo || witchSelfSaveAllowed(snapshot))
     const buttons = []
     if (!done) {
@@ -194,8 +218,10 @@ export function nightPanel(snapshot, selection = 0) {
     }
     return {
       kind,
-      // 没解药时后端不下发刀口（roles/女巫.md），不能显示成平安
-      knifeText: !antidote ? '解药已用完，不再告知刀口' : knifeSeat ? `${seatText(knifeSeat)}被刀` : '今晚平安',
+      // 没解药时后端不下发刀口（roles/女巫.md），不能显示成平安；今晚刚用掉解药的照样看得到刀口
+      knifeText: !hadAntidote ? '解药已用完，不再告知刀口' : knifeSeat ? `${seatText(knifeSeat)}被刀` : '今晚平安',
+      knife: { state: !hadAntidote ? 'hidden' : knifeSeat ? 'seat' : 'peace', seat: hadAntidote ? knifeSeat : null },
+      potions: witchPotions(info, { hadAntidote, hadPoison, knifeSeat, canSave, selfSeat: self.seatNo }),
       antidote: { left: antidote ? 1 : 0, usable: canSave },
       poison: { left: poison ? 1 : 0, usable: poison },
       done,
@@ -210,6 +236,9 @@ export function nightPanel(snapshot, selection = 0) {
       result,
       // 查验结果按好坏上色（只在本人面板里）
       resultTone: info.checkedSeat ? (info.checkResult === '狼人' ? 'wolf' : 'ok') : '',
+      check: info.checkedSeat
+        ? { seat: info.checkedSeat, verdict: info.checkResult || '好人', tone: info.checkResult === '狼人' ? 'wolf' : 'ok' }
+        : null,
       done,
       buttons: done ? [] : [targetButton('check', '查验', selection)],
     }
@@ -224,6 +253,8 @@ export function nightPanel(snapshot, selection = 0) {
     return {
       kind,
       lastText: last ? `昨晚守了 ${seatText(last)}，今晚不能连守` : '',
+      lastSeat: last,
+      target: info.myAction === 'guard' ? info.myTarget || null : null,
       done,
       buttons: done ? [] : [guard, { action: 'none', label: '空守', target: null, disabled: false }],
     }
@@ -240,6 +271,8 @@ export function nightPanel(snapshot, selection = 0) {
     return {
       kind,
       lastText: last ? `昨晚魅惑了 ${seatText(last)}，今晚不能再魅惑他` : '',
+      lastSeat: last,
+      target: info.myAction === 'charm' ? info.myTarget || null : null,
       done,
       buttons: done ? [] : [charm, { action: 'none', label: '不魅惑', target: null, disabled: false }],
     }

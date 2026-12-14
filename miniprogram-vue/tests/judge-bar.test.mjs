@@ -40,7 +40,7 @@ test('tonightRowsSummariseTheNight', () => {
   const rows = tonightRows(room())
   const wolves = rows.find((row) => row.role === '狼人')
   assert.deepEqual(wolves.seats, [1, 2])
-  assert.equal(wolves.state, '刀口 5 号 · 1→5，2→5')
+  assert.equal(wolves.state, '刀口 5 号 · 2 狼一致', '狼都刀同一个人时不再一只只列')
   assert.equal(rows.find((row) => row.role === '女巫').state, '救 5 号')
   assert.equal(rows.find((row) => row.role === '预言家').state, '还没轮到')
   assert.equal(rows.some((row) => row.role === '平民'), false)
@@ -144,7 +144,7 @@ test('theJudgeSeesTheBeautyInTheWolfRowAndHerCharmAndTheKnight', () => {
   ])
   const wolves = atWolf.find((row) => row.role === '狼人')
   assert.deepEqual(wolves.seats, [1, 7])
-  assert.equal(wolves.state, '刀口 5 号 · 1→5，7→5')
+  assert.equal(wolves.state, '刀口 5 号 · 2 狼一致')
   assert.deepEqual(atWolf.find((row) => row.role === '狼美人'), { role: '狼美人', seats: [7], state: '还没轮到' })
   assert.equal(atWolf.find((row) => row.role === '骑士').state, '还没轮到')
   const charmed = night({ index: 1, kind: 'charm', roleName: '狼美人' }, [

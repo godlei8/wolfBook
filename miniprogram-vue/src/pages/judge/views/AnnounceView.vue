@@ -7,6 +7,7 @@ import { phaseTitle } from '../../../utils/judge/room-view.js'
 import { announcePanel } from '../../../utils/judge/sheriff.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
+import { seatFaces } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -23,6 +24,11 @@ const panel = computed(() => announcePanel(props.snapshot, props.now))
 const title = computed(() => phaseTitle(props.snapshot))
 const deadPlayers = computed(() => (props.snapshot.players || []).filter((player) => panel.value.deaths.includes(player.seatNo)))
 useStageFit(props, emit, () => layout.value.cardHeight)
+
+// 座位头像（头像 + 号码），能用头像的地方不只写数字
+function faces(seats) {
+  return seatFaces(props.snapshot, seats)
+}
 
 function seatClass(seat) {
   return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
@@ -43,7 +49,12 @@ function choose(option) {
 
 <template>
   <view class="nt-game">
-    <view class="nt-stage">
+    <view class="nt-stage nt-stage--bleed">
+      <!-- 场景图铺满整个牌桌（左右到屏幕边），座位和中间的内容浮在上面 -->
+      <view class="nt-backdrop">
+        <image class="nt-backdrop__img nt-backdrop__img--scene" src="/static/scenes/square.webp" mode="aspectFill" webp />
+        <view class="nt-backdrop__shade" />
+      </view>
       <view v-for="side in layout.sides" :key="side.key" class="nt-stage__col" :class="`nt-stage__col--${side.key}`" :style="{ gap: `${layout.gap}rpx` }">
         <view
           v-for="seat in side.seats"
@@ -65,8 +76,7 @@ function choose(option) {
         </view>
       </view>
 
-      <view class="nt-stage__center nt-card" :style="{ height: `${layout.cardHeight}rpx` }">
-        <image class="nt-scene__bg" src="/static/scenes/square.webp" mode="aspectFill" webp />
+      <view class="nt-stage__center" :style="{ height: `${layout.cardHeight}rpx` }">
         <view class="nt-scene__body">
           <text class="nt-scene__icon">☀</text>
           <text class="nt-scene__title">{{ panel.text }}</text>
@@ -89,9 +99,16 @@ function choose(option) {
 
     <view class="nt-gutter nt-game__area" :style="gameAreaStyle(bar)">
       <view class="nt-panel nt-game__panel">
-        <!-- 「天亮了」在标题行、昨夜结果在中间卡片里，有公告时公告已经说了谁当选，面板不再重复 -->
-        <text v-if="panel.sheriffSeat && !panel.announcement" class="nt-game__lead">警长 {{ panel.sheriffSeat }} 号</text>
-        <text v-if="panel.announcement" class="nt-game__hint">{{ panel.announcement }}</text>
+        <!-- 「天亮了」在标题行、昨夜出局的人在中间（头像）；面板分行写警长和发言方向，不放后端那句原话 -->
+        <view v-if="panel.sheriffSeat" class="ja-row">
+          <text class="ja-row__label">警长</text>
+          <block v-for="face in faces([panel.sheriffSeat])" :key="face.seatNo"><view class="nt-face nt-face--lg" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view></block>
+        </view>
+        <view v-if="panel.sheriffSeat && !snapshot.nightNext" class="ja-row">
+          <text class="ja-row__label">发言</text>
+          <text v-if="panel.orderLabel" class="ja-row__value serif">{{ panel.orderLabel }}</text>
+          <text v-else class="ja-row__wait">{{ panel.chosenOrderText }}</text>
+        </view>
         <view v-if="panel.canChooseOrder" class="ja-order">
           <view hover-class="nt-btn--down" :hover-stay-time="70"
             v-for="option in panel.orderOptions"
@@ -101,7 +118,8 @@ function choose(option) {
             @tap="choose(option)"
           >{{ option.label }}</view>
         </view>
-        <text v-if="panel.chosenOrderText" class="nt-game__hint">{{ panel.chosenOrderText }}</text>
+        <text v-if="panel.canChooseOrder && panel.orderLabel" class="ja-row__wait">开始发言前还能改</text>
+        <text v-if="panel.note" class="nt-game__hint">{{ panel.note }}</text>
         <text class="nt-game__hint ja-next">{{ panel.hint }}</text>
       </view>
     </view>
@@ -134,6 +152,7 @@ function choose(option) {
 }
 
 .ja-next {
+  margin-top: auto;
   color: var(--moon);
 }
 
@@ -147,5 +166,30 @@ function choose(option) {
 .ja-order__button {
   width: calc(50% - 8rpx);
   box-sizing: border-box;
+}
+.ja-row {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  min-height: 64rpx;
+}
+
+.ja-row__label {
+  width: 72rpx;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: var(--text-3);
+}
+
+.ja-row__value {
+  font-size: 44rpx;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.ja-row__wait {
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: var(--text-2);
 }
 </style>

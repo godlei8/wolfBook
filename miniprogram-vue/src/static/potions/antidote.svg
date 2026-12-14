@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 84" width="64" height="84">
+  <defs>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a6f0c2"/>
+      <stop offset="1" stop-color="#3fae78"/>
+    </linearGradient>
+    <radialGradient id="g" cx="0.5" cy="0.62" r="0.5">
+      <stop offset="0" stop-color="#8fd0a6" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8fd0a6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="58" rx="32" ry="28" fill="url(#g)"/>
+  <path d="M26 22 L26 34 C14 38 8 48 8 58 C8 70 18 78 32 78 C46 78 56 70 56 58 C56 48 50 38 38 34 L38 22 Z" transform="translate(3 3)" fill="#07060a"/>
+  <path d="M26 22 L26 34 C14 38 8 48 8 58 C8 70 18 78 32 78 C46 78 56 70 56 58 C56 48 50 38 38 34 L38 22 Z" fill="#2c2539"/>
+  <clipPath id="c"><path d="M26 22 L26 34 C14 38 8 48 8 58 C8 70 18 78 32 78 C46 78 56 70 56 58 C56 48 50 38 38 34 L38 22 Z"/></clipPath>
+  <g clip-path="url(#c)">
+    <rect x="0" y="46" width="64" height="40" fill="url(#l)"/>
+    <path d="M6 47 C16 43 24 50 32 46 C40 42 48 49 58 45 L58 50 L6 50 Z" fill="#a6f0c2" opacity="0.9"/>
+    <circle cx="22" cy="62" r="3" fill="#fff" opacity="0.35"/>
+    <circle cx="38" cy="68" r="2" fill="#fff" opacity="0.3"/>
+    <circle cx="30" cy="56" r="1.6" fill="#fff" opacity="0.4"/>
+  </g>
+  <path d="M14 54 C14 46 19 41 25 39" fill="none" stroke="#f4ead5" stroke-width="2.6" stroke-linecap="round" opacity="0.75"/>
+  <path d="M26 22 L26 34 C14 38 8 48 8 58 C8 70 18 78 32 78 C46 78 56 70 56 58 C56 48 50 38 38 34 L38 22 Z" fill="none" stroke="#07060a" stroke-width="3.4" stroke-linejoin="round"/>
+  <rect x="22" y="18" width="20" height="6" rx="2" fill="#f4ead5" stroke="#07060a" stroke-width="3"/>
+  <path d="M25 4 L39 4 L38 18 L26 18 Z" fill="#a8743f" stroke="#07060a" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M28 8 L36 8 M28 12 L36 12" stroke="#7a5128" stroke-width="1.6"/>
+  <path d="M29 58 h6 v-6 h4 v6 h6 v4 h-6 v6 h-4 v-6 h-6 z" transform="translate(-5 0)" fill="#f4ead5" stroke="#07060a" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>
