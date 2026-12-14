@@ -1,7 +1,7 @@
 <script setup>
 // 板子库首页（原型 D1）。
 import { computed, ref } from 'vue'
-import { onLoad, onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onReachBottom, onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import BoardCard from '../../components/BoardCard.vue'
 import NavBar from '../../components/NavBar.vue'
 import NtDialogHost from '../../components/NtDialogHost.vue'
@@ -149,6 +149,10 @@ onPullDownRefresh(async () => {
 })
 
 onReachBottom(() => loadBoards({ append: true }))
+
+// 转发 / 复制链接 / 朋友圈：首页不用登录也能看
+onShareAppMessage(() => ({ title: '今晚开哪一局？狼人杀板子和规则都在这', path: '/pages/boards/list' }))
+onShareTimeline(() => ({ title: '月下狼书 · 狼人杀板子、规则和电子法官' }))
 </script>
 
 <template>

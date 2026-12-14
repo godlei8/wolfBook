@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onShareAppMessage } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import api from '../../services/api'
 import storage from '../../services/storage'
@@ -269,6 +269,9 @@ onShow(() => {
   refreshData()
   if (!artRoles.value.length) loadArtRoles()
 })
+
+// 转发 / 复制链接：「我的」是个人页，分享出去的是首页
+onShareAppMessage(() => ({ title: '月下狼书 · 狼人杀板子、规则和电子法官', path: '/pages/boards/list' }))
 </script>
 
 <template>

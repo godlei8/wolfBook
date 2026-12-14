@@ -1,7 +1,7 @@
 <script setup>
 // 角色图鉴（原型 D3）：顶部是「夜镇编年史」入口，下面按阵营分区的立绘卡牌墙，三列。没有立绘的角色显示卡背。
 import { computed, ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import api from '../../services/api'
 import { syncTabBar } from '../../utils/tabbar'
@@ -77,6 +77,10 @@ onLoad(() => {
 onShow(() => {
   syncTabBar()
 })
+
+// 转发 / 复制链接 / 朋友圈：图鉴不用登录也能看
+onShareAppMessage(() => ({ title: '月下狼书 · 角色图鉴', path: '/pages/roles/list' }))
+onShareTimeline(() => ({ title: '月下狼书 · 狼人杀角色图鉴' }))
 </script>
 
 <template>

@@ -53,3 +53,16 @@ test('everyBackdropBehindAPageIsNightNotWhite', () => {
     }
   }
 })
+
+// 用户给定：底部导航的页面都能转发、复制链接（页面不声明 onShareAppMessage，微信菜单里这两项是灰的）；
+// 首页和图鉴不用登录也能看，还能分享到朋友圈（朋友圈打开是单页模式）。
+test('everyTabPageCanBeForwardedAndCopiedAsALink', () => {
+  for (const tab of TABS) {
+    const text = readFileSync(new URL(`${tab}.vue`, root), 'utf8')
+    assert.match(text, /onShareAppMessage\(/, `${tab} 要能转发`)
+  }
+  for (const tab of ['pages/boards/list', 'pages/roles/list']) {
+    const text = readFileSync(new URL(`${tab}.vue`, root), 'utf8')
+    assert.match(text, /onShareTimeline\(/, `${tab} 要能分享到朋友圈`)
+  }
+})

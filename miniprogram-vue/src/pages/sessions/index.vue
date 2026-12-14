@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onShareAppMessage } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import userData from '../../services/user-data'
 import { formatDateTime } from '../../utils/format'
@@ -63,6 +63,9 @@ onShow(() => {
   syncTabBar()
   refreshSessions()
 })
+
+// 转发 / 复制链接：笔记是个人的，分享出去的是笔记页本身（对方看到的是自己的笔记）
+onShareAppMessage(() => ({ title: '对局笔记：面杀时记座位、站边和票型', path: '/pages/sessions/index' }))
 </script>
 
 <template>

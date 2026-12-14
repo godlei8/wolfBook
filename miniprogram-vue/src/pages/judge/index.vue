@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onShareAppMessage } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import NtDialogHost from '../../components/NtDialogHost.vue'
 import api from '../../services/api'
@@ -151,6 +151,9 @@ onShow(() => {
   syncPendingInvite()
   loadRooms()
 })
+
+// 转发 / 复制链接（进房、建房要登录，打开后有登录弹窗）
+onShareAppMessage(() => ({ title: '电子法官：一部手机主持狼人杀', path: '/pages/judge/index' }))
 </script>
 
 <template>
