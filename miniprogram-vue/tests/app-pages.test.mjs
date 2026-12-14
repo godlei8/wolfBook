@@ -38,3 +38,18 @@ test('nothingLinksToTheCommunityAndTheRolesPageIsATab', () => {
     assert.equal(/navigateTo\(\{ url: '\/pages\/roles\/list'/.test(text), false, `${file} 用 navigateTo 去图鉴`)
   }
 })
+
+test('everyBackdropBehindAPageIsNightNotWhite', () => {
+  // 切页时新页面画出来之前露出的是页面容器（backgroundColorContent，微信默认 #FFFFFFFF），
+  // 不设就会白光闪一下；窗口、上下回弹区、页面容器都要和 App.vue 里的 --bg 同一个夜色
+  const app = readFileSync(new URL('App.vue', root), 'utf8')
+  const bg = app.match(/--bg:\s*(#[0-9a-f]{6})/i)[1].toUpperCase()
+  const style = pages.globalStyle
+  for (const key of ['backgroundColor', 'backgroundColorTop', 'backgroundColorBottom']) assert.equal(style[key].toUpperCase(), bg, key)
+  assert.equal(style.backgroundColorContent?.toUpperCase(), `${bg}FF`, 'backgroundColorContent 是 #RRGGBBAA')
+  for (const page of pages.pages) {
+    for (const key of ['backgroundColor', 'backgroundColorContent']) {
+      if (page.style?.[key]) assert.ok(page.style[key].toUpperCase().startsWith(bg), `${page.path} 的 ${key} 不能另设成别的颜色`)
+    }
+  }
+})

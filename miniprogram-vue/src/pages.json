@@ -106,6 +106,7 @@
     "backgroundColor": "#15121C",
     "backgroundColorTop": "#15121C",
     "backgroundColorBottom": "#15121C",
+    "backgroundColorContent": "#15121CFF",
     "backgroundTextStyle": "light"
   },
   "tabBar": {
