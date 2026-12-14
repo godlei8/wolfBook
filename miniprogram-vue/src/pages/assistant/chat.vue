@@ -3,13 +3,15 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
 import assistant from '../../services/assistant'
 import { markdownToRichText } from '../../services/markdown'
-import { formatDateTime, fromNow } from '../../utils/format'
+import { formatDateTime } from '../../utils/format'
 import { normalizeChatMessage } from './message-model'
 import { createAssistantStreamBuffer, shouldAutoScrollOnMessageAppend } from './stream-buffer'
 import storage from '../../services/storage'
 import api from '../../services/api'
 import NavBar from '../../components/NavBar.vue'
-import { showActionSheet, showModal } from '../../utils/dialog.js'
+import { getNavInsets } from '../../utils/nav.js'
+import { sessionGroups } from './session-list.js'
+import { askLogin } from '../../utils/auth'
 import NtDialogHost from '../../components/NtDialogHost.vue'
 
 const bootstrap = ref(null)
@@ -25,9 +27,17 @@ const draft = ref('')
 let activeStream = null
 const chatScrollIntoView = ref('')
 const loadError = ref('')
-// 原型 D5：顶部的「正在看：某板子」上下文条、历史会话开关、从别的页面带过来的问题
+// 原型 D5：顶部的「正在看：某板子」上下文条、从别的页面带过来的问题
 const contextAvatars = ref([])
-const showHistory = ref(false)
+// 左侧会话抽屉：顶栏「≡ 规则速查」打开，搜索词，长按后原地确认删除的那一条
+const insets = getNavInsets()
+const drawerOpen = ref(false)
+const sessionKeyword = ref('')
+const confirmingId = ref('')
+const deletingId = ref('')
+const drawerGroups = computed(() => sessionGroups(sessions.value, sessionKeyword.value))
+// 已经是空白的新会话时「＋」变暗（点了也没变化）
+const isBlankSession = computed(() => !activeSessionId.value && !messages.value.length)
 // 回答下面的「出处」角色卡：问题或回答里提到的角色（原型 D5）
 const roleIndex = ref([])
 let pendingQuestion = ''
@@ -90,18 +100,7 @@ function trySend() {
   sendQuestion()
 }
 
-function openTools() {
-  const items = [{ label: '新会话', run: startNewSession }]
-  if (sessions.value.length) items.push({ label: showHistory.value ? '收起历史会话' : `历史会话（${sessions.value.length}）`, run: () => (showHistory.value = !showHistory.value) })
-  if (latestSessionId.value && latestSessionId.value !== activeSessionId.value) items.push({ label: '恢复最近一次', run: resumeLatestSession })
-  if (activeSessionId.value) items.push({ label: '清空当前会话', run: resetCurrentSession })
-  showActionSheet({
-    itemList: items.map((item) => item.label),
-    success: (res) => items[res.tapIndex]?.run(),
-  })
-}
 const quickQuestions = computed(() => bootstrap.value?.quickQuestions || [])
-const latestSessionId = computed(() => bootstrap.value?.latestSessionId || '')
 const hasMessages = computed(() => messages.value.length > 0)
 const showEmptyState = computed(() => !loading.value && !loadingHistory.value && !hasMessages.value)
 const contextLabel = computed(() => {
@@ -127,15 +126,6 @@ watch(
     }
   },
 )
-
-function decorateSession(session) {
-  return {
-    ...session,
-    title: session?.title || '未命名会话',
-    relativeUpdate: fromNow(session?.updateTime),
-    updateLabel: formatDateTime(session?.updateTime),
-  }
-}
 
 function normalizeMessage(message) {
   return normalizeChatMessage(message, {
@@ -220,7 +210,7 @@ async function loadBootstrap() {
 
 async function loadSessionList() {
   const rawSessions = await assistant.getSessions()
-  sessions.value = rawSessions.map(decorateSession)
+  sessions.value = rawSessions || []
 }
 
 async function loadMessages(sessionId = activeSessionId.value) {
@@ -249,7 +239,7 @@ async function loadMessages(sessionId = activeSessionId.value) {
 async function loadAll() {
   if (!storage.getAuthToken()) {
     loadError.value = '请先登录后再问'
-    uni.showToast({ title: '请先登录', icon: 'none' })
+    askLogin('assistant')
     return
   }
 
@@ -369,18 +359,10 @@ function goLogin() {
   uni.switchTab({ url: '/pages/user/index' })
 }
 
-async function resumeLatestSession() {
-  if (!latestSessionId.value || loadingHistory.value || sending.value) {
-    return
-  }
-  await loadMessages(latestSessionId.value)
-}
-
 async function openSession(sessionId) {
   if (!sessionId || loadingHistory.value || sending.value) {
     return
   }
-  showHistory.value = false
   await loadMessages(sessionId)
 }
 
@@ -391,32 +373,51 @@ function startNewSession() {
   draft.value = ''
 }
 
-function resetCurrentSession() {
-  if (!activeSessionId.value) {
-    startNewSession()
-    return
-  }
-  showModal({
-    title: '清空当前会话',
-    content: '会删除这个会话里的全部对话记录，且无法恢复。',
-    confirmText: '清空',
-    confirmColor: '#ff4d4f',
-    success: (res) => {
-      if (res.confirm) {
-        resetCurrentSessionNow()
-      }
-    },
-  })
+function openDrawer() {
+  confirmingId.value = ''
+  drawerOpen.value = true
+  // 抽屉里的列表每次打开都刷新一下（刚问过的新会话要排到最上面）
+  if (storage.getAuthToken()) loadSessionList().catch(() => {})
 }
 
-async function resetCurrentSessionNow() {
+function closeDrawer() {
+  drawerOpen.value = false
+  confirmingId.value = ''
+}
+
+function pickSession(sessionId) {
+  if (confirmingId.value) {
+    confirmingId.value = ''
+    return
+  }
+  closeDrawer()
+  if (sessionId !== activeSessionId.value) openSession(sessionId)
+}
+
+function newSession() {
+  if (sending.value || isBlankSession.value) return
+  closeDrawer()
+  startNewSession()
+}
+
+// 长按一条：这一条原地变成「删除这个会话？ 取消 / 删除」，点别处算取消
+function askDelete(sessionId) {
+  confirmingId.value = sessionId
+}
+
+async function deleteSession(sessionId) {
+  if (deletingId.value) return
+  deletingId.value = sessionId
   try {
-    await assistant.resetSession(activeSessionId.value)
-    startNewSession()
-    await loadSessionList()
-    uni.showToast({ title: '当前会话已清空', icon: 'none' })
+    await assistant.resetSession(sessionId)
+    if (sessionId === activeSessionId.value) startNewSession()
+    sessions.value = sessions.value.filter((item) => item.sessionId !== sessionId)
+    confirmingId.value = ''
+    uni.showToast({ title: '已删除', icon: 'none' })
   } catch (error) {
-    uni.showToast({ title: '清空失败', icon: 'none' })
+    uni.showToast({ title: '删除失败', icon: 'none' })
+  } finally {
+    deletingId.value = ''
   }
 }
 
@@ -460,9 +461,19 @@ onUnload(() => {
 
 <template>
   <view class="nt-page chat-page">
-    <NavBar back title="规则速查">
+    <!-- 顶栏：返回 ·「≡ 规则速查」拉出左侧会话列表 · 胶囊左边的金色「＋」开新会话 -->
+    <NavBar back>
       <template #side>
-        <view class="chat-more" @tap="openTools"><view class="chat-more__dot" /><view class="chat-more__dot" /><view class="chat-more__dot" /></view>
+        <view class="chat-title" hover-class="nt-press-dim" @tap="openDrawer">
+          <view class="chat-lines"><view class="chat-lines__bar" /><view class="chat-lines__bar chat-lines__bar--short" /><view class="chat-lines__bar" /></view>
+          <text class="chat-title__text">规则速查</text>
+        </view>
+      </template>
+      <template #right>
+        <view class="chat-new" :class="{ 'chat-new--idle': isBlankSession }" hover-class="nt-press-dim" @tap="newSession">
+          <text class="chat-new__plus">＋</text>
+          <text class="chat-new__text">新会话</text>
+        </view>
       </template>
     </NavBar>
 
@@ -481,18 +492,6 @@ onUnload(() => {
         <text class="chat-context__text">{{ contextLabel }}</text>
       </view>
 
-      <view v-if="showHistory && sessions.length" class="chat-history">
-        <view
-          v-for="item in sessions.slice(0, 8)"
-          :key="item.sessionId"
-          class="nt-row chat-history__row"
-          :class="{ 'chat-history__row--on': item.sessionId === activeSessionId }"
-          @tap="openSession(item.sessionId)"
-        >
-          <text class="chat-history__title">{{ item.title }}</text>
-          <text class="nt-meta">{{ item.relativeUpdate || item.updateLabel }}</text>
-        </view>
-      </view>
     </view>
 
     <scroll-view class="chat-scroll" scroll-y :show-scrollbar="false" :scroll-into-view="chatScrollIntoView">
@@ -599,6 +598,50 @@ onUnload(() => {
         </view>
       </view>
     </view>
+    <!-- 左侧会话抽屉 -->
+    <view v-if="drawerOpen" class="cd-mask nt-anim-fade" @tap="closeDrawer" />
+    <view v-if="drawerOpen" class="cd" :style="{ paddingTop: `${insets.statusBar}px` }" @tap="confirmingId = ''">
+      <view class="cd-head" :style="{ height: `${insets.navBar}px` }">
+        <text class="cd-head__title">会话</text>
+        <text v-if="sessions.length" class="cd-head__count">{{ sessions.length }}</text>
+      </view>
+      <view class="cd-search">
+        <view class="cd-search__icon" />
+        <input v-model="sessionKeyword" class="cd-search__input" placeholder="搜会话" placeholder-class="nt-placeholder" confirm-type="search" />
+      </view>
+      <scroll-view class="cd-list" scroll-y :show-scrollbar="false">
+        <view class="cd-list__inner">
+          <block v-for="group in drawerGroups" :key="group.label">
+            <text class="cd-group">{{ group.label }}</text>
+            <block v-for="item in group.items" :key="item.sessionId">
+              <view v-if="confirmingId === item.sessionId" class="cd-row cd-row--confirm" @tap.stop>
+                <view class="cd-row__body">
+                  <text class="cd-row__title cd-row__title--warn">删掉这条？</text>
+                  <text class="cd-row__meta">找不回来</text>
+                </view>
+                <view class="cd-btn cd-btn--ghost" hover-class="nt-press-dim" @tap.stop="confirmingId = ''">取消</view>
+                <view class="cd-btn cd-btn--danger" :class="{ 'cd-btn--busy': deletingId === item.sessionId }" hover-class="nt-press-dim" @tap.stop="deleteSession(item.sessionId)">删除</view>
+              </view>
+              <view
+                v-else
+                class="cd-row"
+                :class="{ 'cd-row--on': item.sessionId === activeSessionId }"
+                hover-class="cd-row--down"
+                @tap.stop="pickSession(item.sessionId)"
+                @longpress="askDelete(item.sessionId)"
+              >
+                <view class="cd-row__body">
+                  <text class="cd-row__title">{{ item.title }}</text>
+                  <text class="cd-row__meta">{{ item.meta }}</text>
+                </view>
+              </view>
+            </block>
+          </block>
+          <view v-if="!drawerGroups.length" class="cd-empty">{{ sessionKeyword.trim() ? '没有对得上的会话' : '还没有会话，问一句就有了' }}</view>
+        </view>
+      </scroll-view>
+      <text v-if="sessions.length" class="cd-foot">长按一条会话可以删除</text>
+    </view>
     <NtDialogHost />
   </view>
 </template>
@@ -649,47 +692,303 @@ onUnload(() => {
   line-height: 1.5;
 }
 
-.chat-more {
-  width: 72rpx;
+.chat-title {
   height: 72rpx;
+  padding: 0 28rpx 0 24rpx;
   border-radius: 24rpx;
   border: 4rpx solid var(--ink);
   background: var(--panel);
   box-shadow: 4rpx 4rpx 0 var(--ink);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 18rpx;
   box-sizing: border-box;
 }
 
-.chat-more__dot {
-  width: 8rpx;
-  height: 8rpx;
-  margin: 0 3rpx;
-  border-radius: 50%;
-  background: var(--text);
-}
-
-.chat-history {
+.chat-lines {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
-  max-height: 520rpx;
-  overflow-y: auto;
+  gap: 8rpx;
 }
 
-.chat-history__row--on {
-  border: 3rpx solid var(--moon);
+.chat-lines__bar {
+  width: 30rpx;
+  height: 5rpx;
+  border-radius: 4rpx;
+  background: var(--text-2);
 }
 
-.chat-history__title {
-  min-width: 0;
-  flex: 1;
-  font-size: 28rpx;
+.chat-lines__bar--short {
+  width: 20rpx;
+}
+
+.chat-title__text {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 34rpx;
+  font-weight: 900;
+}
+
+/* 离胶囊留一段，往中间靠 */
+.chat-new {
+  height: 72rpx;
+  margin-right: 20rpx;
+  padding: 0 22rpx 0 16rpx;
+  border-radius: 24rpx;
+  border: 4rpx solid var(--ink);
+  background: var(--panel);
+  box-shadow: 4rpx 4rpx 0 var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  box-sizing: border-box;
+}
+
+.chat-new__plus {
+  color: var(--gold);
+  font-size: 36rpx;
   font-weight: 700;
+  line-height: 1;
+}
+
+.chat-new__text {
+  color: var(--text);
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.chat-new--idle {
+  opacity: 0.45;
+}
+
+/* 左侧会话抽屉：七成宽，从左边滑出，右边暗处点了收起 */
+.cd-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 60;
+  background: var(--scrim-strong);
+}
+
+.cd {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 61;
+  width: 70vw;
+  background: var(--bar-bg);
+  border-right: 6rpx solid var(--ink);
+  box-shadow: 12rpx 0 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  animation: cd-slide 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes cd-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.cd-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 0 36rpx;
+}
+
+.cd-head__title {
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 44rpx;
+  font-weight: 900;
+}
+
+.cd-head__count {
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  background: var(--panel);
+  color: var(--text-3);
+  font-size: 24rpx;
+}
+
+.cd-search {
+  flex-shrink: 0;
+  margin: 8rpx 36rpx 4rpx;
+  height: 76rpx;
+  padding: 0 24rpx;
+  border-radius: 24rpx;
+  background: var(--panel-sunk);
+  border: 2rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  box-sizing: border-box;
+}
+
+.cd-search__icon {
+  width: 22rpx;
+  height: 22rpx;
+  border-radius: 50%;
+  border: 4rpx solid var(--text-4);
+  flex-shrink: 0;
+}
+
+.cd-search__input {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  font-size: 26rpx;
+}
+
+.cd-list {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 每条一样高，条与条之间留一点，组与组之间松一些 */
+.cd-list__inner {
+  padding: 0 20rpx 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.cd-group {
+  padding: 36rpx 28rpx 12rpx;
+  color: var(--text-4);
+  font-size: 24rpx;
+  line-height: 32rpx;
+  letter-spacing: 4rpx;
+}
+
+.cd-group:first-child {
+  padding-top: 20rpx;
+}
+
+.cd-row {
+  position: relative;
+  min-height: 112rpx;
+  padding: 18rpx 28rpx;
+  border-radius: 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  box-sizing: border-box;
+}
+
+.cd-row--down {
+  background: var(--panel);
+}
+
+.cd-row--on {
+  background: var(--panel-raised);
+}
+
+.cd-row--on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 24rpx;
+  bottom: 24rpx;
+  width: 8rpx;
+  border-radius: 4rpx;
+  background: var(--moon);
+}
+
+.cd-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.cd-row__title {
+  color: var(--text);
+  font-size: 30rpx;
+  line-height: 42rpx;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.cd-row--on .cd-row__title {
+  font-weight: 700;
+}
+
+.cd-row__meta {
+  color: var(--text-3);
+  font-size: 24rpx;
+  line-height: 32rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cd-row--confirm {
+  gap: 12rpx;
+  padding-right: 16rpx;
+  background: rgba(255, 116, 104, 0.12);
+  box-shadow: inset 0 0 0 4rpx rgba(255, 116, 104, 0.55);
+}
+
+.cd-row__title--warn {
+  color: var(--camp-wolf);
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.cd-btn {
+  flex-shrink: 0;
+  height: 64rpx;
+  padding: 0 20rpx;
+  border-radius: 20rpx;
+  border: 4rpx solid var(--ink);
+  display: flex;
+  align-items: center;
+  font-size: 26rpx;
+  font-weight: 800;
+  box-sizing: border-box;
+}
+
+.cd-btn--ghost {
+  background: var(--panel-raised);
+  color: var(--text-2);
+}
+
+.cd-btn--danger {
+  background: var(--camp-wolf);
+  color: #2a0a07;
+  box-shadow: 4rpx 4rpx 0 var(--ink);
+}
+
+.cd-btn--busy {
+  opacity: 0.5;
+}
+
+.cd-empty {
+  padding: 80rpx 28rpx;
+  color: var(--text-4);
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.cd-foot {
+  flex-shrink: 0;
+  padding: 24rpx 36rpx calc(24rpx + env(safe-area-inset-bottom));
+  border-top: 2rpx solid var(--panel-line);
+  color: var(--text-4);
+  font-size: 24rpx;
+  text-align: center;
 }
 
 .chat-scroll {

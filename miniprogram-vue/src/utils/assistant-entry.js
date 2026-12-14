@@ -1,4 +1,5 @@
 import storage from '../services/storage'
+import { askLogin } from './auth'
 
 /**
  * 打开规则速查（问问）。原型里没有悬浮球，入口是首页搜索框的「问问」和各详情页的问题条。
@@ -6,8 +7,7 @@ import storage from '../services/storage'
  */
 export function openAssistant(scene = 'general', pageContext = {}, question = '') {
   if (!storage.getAuthToken()) {
-    uni.showToast({ title: '请先登录后再问', icon: 'none' })
-    uni.switchTab({ url: '/pages/user/index' })
+    askLogin('assistant')
     return
   }
   const context = encodeURIComponent(JSON.stringify(pageContext || {}))

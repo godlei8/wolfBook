@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
+import NtDialogHost from '../../components/NtDialogHost.vue'
 import api from '../../services/api'
 import { openAssistant } from '../../utils/assistant-entry'
 import { getNavInsets, rpxToPx } from '../../utils/nav'
@@ -131,6 +132,7 @@ function isHeading(line) {
 
       <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" @tap="openRoles">去图鉴认识他们</view>
     </view>
+    <NtDialogHost />
   </view>
 </template>
 

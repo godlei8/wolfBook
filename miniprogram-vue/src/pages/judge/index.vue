@@ -2,12 +2,13 @@
 import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
+import NtDialogHost from '../../components/NtDialogHost.vue'
 import api from '../../services/api'
 import storage from '../../services/storage'
 import { getJudgePhaseLabel, getJudgeRoomStatusLabel } from '../../utils/judge/meta'
 import { recentRoomTags } from '../../utils/judge/recent.js'
 import { syncTabBar } from '../../utils/tabbar'
-import { goToUserTab, hasAuthToken, requireAuth } from '../../utils/auth'
+import { askLogin, goToUserTab, hasAuthToken } from '../../utils/auth'
 
 const loading = ref(false)
 const rooms = ref([])
@@ -76,7 +77,8 @@ function handleInput(event) {
 }
 
 function openCreate() {
-  if (!requireAuth({ redirect: true })) {
+  if (!hasAuthToken()) {
+    askLogin('create_room')
     return
   }
   uni.navigateTo({ url: '/pages/judge/create' })
@@ -92,7 +94,7 @@ function openRoom(roomId) {
       roomId: nextRoomId,
       boardName: sharedBoardName.value,
     })
-    openUserLogin()
+    askLogin('join_room')
     return
   }
   storage.clearPendingJudgeInvite()
@@ -233,6 +235,7 @@ onShow(() => {
         </view>
       </view>
     </view>
+    <NtDialogHost />
   </view>
 </template>
 

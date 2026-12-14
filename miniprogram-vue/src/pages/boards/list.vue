@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import BoardCard from '../../components/BoardCard.vue'
 import NavBar from '../../components/NavBar.vue'
+import NtDialogHost from '../../components/NtDialogHost.vue'
 import api from '../../services/api'
 import storage from '../../services/storage'
 import { openAssistant } from '../../utils/assistant-entry'
@@ -263,6 +264,7 @@ onReachBottom(() => loadBoards({ append: true }))
         {{ loadingMore ? '加载中…' : hasMore ? '上拉加载更多' : `共 ${total} 个板子` }}
       </view>
     </view>
+    <NtDialogHost />
   </view>
 </template>
 

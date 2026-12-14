@@ -27,7 +27,7 @@ import { rememberCue, retryCue, shouldPlay, voiceCue, withTimeout } from '../../
 import { createJudgeVoicePlayer } from '../../utils/judge/voice'
 import { createBgmPlayer, nightBgm } from '../../utils/judge/bgm.js'
 import { NIGHT_BGM_URL } from '../../services/config'
-import { goToUserTab, hasAuthToken } from '../../utils/auth'
+import { askLogin, goToUserTab, hasAuthToken } from '../../utils/auth'
 import { showActionSheet, showModal } from '../../utils/dialog.js'
 import userData from '../../services/user-data'
 import { decodeNote, encodeNote, isNoteV2 } from '../../utils/notes/model.js'
@@ -208,8 +208,8 @@ function safeDecode(value) {
 
 function redirectInviteToLogin() {
   storage.setPendingJudgeInvite({ roomId: roomId.value, boardName: safeDecode(loadOptions.value.boardName || '') })
-  uni.showToast({ title: '登录后可继续进入法官房', icon: 'none' })
-  setTimeout(() => goToUserTab(), 240)
+  // 先不用：回开局页（没登录看不了房间）
+  askLogin('join_room', { onCancel: () => uni.switchTab({ url: '/pages/judge/index' }) })
 }
 
 // 自己离开 / 解散了房间：停掉轮询，轻提示后回开局页

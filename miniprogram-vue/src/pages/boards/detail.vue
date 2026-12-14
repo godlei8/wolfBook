@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue'
 import { onLoad, onShareAppMessage } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
+import NtDialogHost from '../../components/NtDialogHost.vue'
 import RuleSheet from '../../components/RuleSheet.vue'
 import api from '../../services/api'
 import userData from '../../services/user-data'
@@ -307,6 +308,7 @@ onShareAppMessage(() => ({
       <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost" @tap="recordSession">记一局</view>
     </view>
     <RuleSheet :visible="commonOpen" title="通用规则" hint="所有板子都一样" :sections="commonSections" @close="commonOpen = false" />
+    <NtDialogHost />
   </view>
 </template>
 
