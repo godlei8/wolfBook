@@ -96,7 +96,7 @@ export function featuredBoards(boards: Board[]) {
 }
 
 // 电子法官按角色的技能机制编排夜晚，和后端 service/judge/Mechanic、NightPlan 同口径：
-// 没配夜间顺序时按机制优先级排（机械狼 → 守卫 → 狼队 → 女巫 → 预言家 / 通灵师 → 猎人 → 白痴空步），没有机制的角色排在最后、只播报
+// 没配夜间顺序时按机制优先级排（机械狼 → 守卫 → 狼队（有狼美人时紧跟她单独魅惑一步）→ 女巫 → 预言家 / 通灵师 → 猎人 → 白痴 / 骑士空步），没有机制的角色排在最后、只播报
 export const MECHANIC_LABELS: Record<string, string> = {
   villager: '平民',
   wolf: '狼人',
@@ -111,10 +111,10 @@ export const MECHANIC_LABELS: Record<string, string> = {
   wolf_beauty: '狼美人',
   knight: '骑士',
 }
-const MECHANIC_PRIORITY: Record<string, number> = { mech_wolf: 0, guard: 1, wolf: 2, witch: 3, seer: 4, psychic: 4, hunter: 5, idiot: 6 }
+const MECHANIC_PRIORITY: Record<string, number> = { mech_wolf: 0, guard: 1, wolf: 2, witch: 3, seer: 4, psychic: 4, hunter: 5, idiot: 6, knight: 6 }
 const SOLO_WOLVES = ['石像鬼', '机械狼']
 // 跟狼队一起睁眼刀人的机制（后端 Mechanic.wolfTeam 为真的那些）
-const WOLF_TEAM_MECHANICS = ['wolf', 'wolf_king']
+const WOLF_TEAM_MECHANICS = ['wolf', 'wolf_king', 'wolf_beauty']
 const DEFAULT_ACTIONS: Record<string, string> = {
   狼人: '狼人请睁眼，今晚要刀谁？',
   女巫: '女巫请睁眼，今晚他倒下了，你要用解药吗？你要用毒药吗？',
@@ -124,6 +124,8 @@ const DEFAULT_ACTIONS: Record<string, string> = {
   猎人: '猎人请睁眼，确认你今晚的开枪状态。',
   机械狼: '机械狼请睁眼，请决定今晚的行动。',
   白痴: '白痴请睁眼，请稍候。',
+  骑士: '骑士请睁眼，请稍候。',
+  狼美人: '狼美人请睁眼，你今晚要魅惑谁？',
 }
 
 /** 跟狼队一起睁眼刀人的角色（法官主持台会把它们合成一步）：有机制看机制，没有机制按阵营（排除石像鬼、机械狼）。 */
@@ -144,6 +146,8 @@ function stepLine(role: Role) {
     psychic: DEFAULT_ACTIONS['通灵师'],
     mech_wolf: DEFAULT_ACTIONS['机械狼'],
     idiot: DEFAULT_ACTIONS['白痴'],
+    knight: DEFAULT_ACTIONS['骑士'],
+    wolf_beauty: DEFAULT_ACTIONS['狼美人'],
   }
   const line = role.mechanic ? byMechanic[role.mechanic] : undefined
   if (!line) return `${role.name}请睁眼，请行动。`
@@ -166,6 +170,8 @@ export function defaultNightOrder(lineup: BoardRoleItem[], rolesById: Map<number
       const wolves = roles.filter(isWolfTeam)
       const lead = wolves.find((item) => item.mechanic === 'wolf') || wolves[0]
       steps.push({ roleId: lead.id, action: DEFAULT_ACTIONS['狼人'] })
+      // 狼美人：和狼队一起刀完，紧接着单独睁眼魅惑（后端 NightKind.CHARM）
+      wolves.filter((item) => item.mechanic === 'wolf_beauty').forEach((item) => steps.push({ roleId: item.id, action: stepLine(item) }))
       continue
     }
     steps.push({ roleId: role.id, action: stepLine(role) })

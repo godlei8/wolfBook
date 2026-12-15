@@ -66,3 +66,22 @@ test('idiotHasAnIdleStepAtTheEnd', () => {
   const steps = defaultNightOrder([{ roleId: 8, count: 1 }, { roleId: 6, count: 2 }, { roleId: 3, count: 1 }], roles)
   assert.deepEqual(steps.map((step) => step.roleId), [6, 3, 8])
 })
+
+test('wolfBeautyKillsWithTheWolvesThenCharmsAlone', () => {
+  // 和后端 NightPlan 一致：狼美人在狼队那一步一起刀，紧接着单独一步魅惑；骑士夜里是排在最后的空步
+  assert.equal(isWolfTeam(role(15, '狼美人', '狼人', 'wolf_beauty')), true)
+  assert.equal(isWolfTeam(role(16, '骑士', '好人', 'knight')), false)
+  const roles = new Map([
+    [16, role(16, '骑士', '好人', 'knight')],
+    [2, role(2, '女巫', '好人', 'witch')],
+    [15, role(15, '狼美人', '狼人', 'wolf_beauty')],
+    [6, role(6, '狼人', '狼人', 'wolf')],
+    [1, role(1, '预言家', '好人', 'seer')],
+  ])
+  const lineup = [16, 2, 15, 6, 1].map((roleId) => ({ roleId, count: 1 }))
+  const steps = defaultNightOrder(lineup, roles)
+  assert.deepEqual(steps.map((step) => step.roleId), [6, 15, 2, 1, 16])
+  assert.match(steps[0].action, /^狼人请睁眼/)
+  assert.match(steps[1].action, /^狼美人请睁眼.*魅惑/)
+  assert.match(steps[4].action, /^骑士请睁眼/)
+})

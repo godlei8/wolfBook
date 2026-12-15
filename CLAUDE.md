@@ -35,7 +35,7 @@ npm install
 npm run dev       # Vite 开发服务器
 npm run build     # vue-tsc 类型检查 + vite 构建
 ```
-后台单测在 `admin/tests/*.test.mjs`（Node 内置测试运行器，Node 23+ 直接加载 `.ts`）：`node --test "tests/*.test.mjs"`，目前覆盖 `utils/board.ts` 里和后端同口径的狼队判断与通用夜间顺序（含狼王）、保存板子时的女巫自救规则，以及 AI 助手页的 `utils/aiAdmin.ts`（路由、时间格式、日志筛选 / 搜索 / 会话串联 / J·K 翻条、线上 / 待发布资料口径、草稿字段与改动清单、版本覆盖草稿时保留线上 Key、数据页的每日计数 / 类型占比 / 问得最多 / 最慢），以及玩家页的 `utils/players.ts`（今天 / 昨天 / 日期的写法、新来 / 常开局 / 好久没来标签、名单筛选 / 排序 / 分页、和上一段比的涨跌、纵轴刻度、漏斗比例、热力深浅、胜率）。
+后台单测在 `admin/tests/*.test.mjs`（Node 内置测试运行器，Node 23+ 直接加载 `.ts`）：`node --test "tests/*.test.mjs"`，目前覆盖 `utils/board.ts` 里和后端同口径的狼队判断与通用夜间顺序（含狼王；狼美人跟狼队一起刀、紧接着单独一步魅惑，骑士排最后的空步）、保存板子时的女巫自救规则，以及 AI 助手页的 `utils/aiAdmin.ts`（路由、时间格式、日志筛选 / 搜索 / 会话串联 / J·K 翻条、线上 / 待发布资料口径、草稿字段与改动清单、版本覆盖草稿时保留线上 Key、数据页的每日计数 / 类型占比 / 问得最多 / 最慢），以及玩家页的 `utils/players.ts`（今天 / 昨天 / 日期的写法、新来 / 常开局 / 好久没来标签、名单筛选 / 排序 / 分页、和上一段比的涨跌、纵轴刻度、漏斗比例、热力深浅、胜率）。
 
 ### 小程序（在 `miniprogram-vue/` 下）
 ```powershell
