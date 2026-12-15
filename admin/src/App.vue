@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import AdminLogin from './components/AdminLogin.vue'
 import OverviewPage from './components/OverviewPage.vue'
+import PlayersPage from './components/PlayersPage.vue'
 import BoardList from './components/boards/BoardList.vue'
 import BoardEditor from './components/boards/BoardEditor.vue'
 import RoleManagement from './components/RoleManagement.vue'
@@ -21,6 +22,7 @@ const summary = ref<DashboardSummary | null>(null)
 
 const menus: { key: MenuKey; label: string; icon: string }[] = [
   { key: 'overview', label: '总览', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' },
+  { key: 'players', label: '玩家', icon: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6 6 0 0 1 3.5 5.5' },
   { key: 'boards', label: '板子', icon: 'M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5' },
   { key: 'roles', label: '角色图鉴', icon: 'M5 5h9v15H5zM14 7l5 1.4a1.6 1.6 0 0 1 1.1 2l-2.7 9.5' },
   { key: 'world', label: '世界观', icon: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5M8 7h7M8 11h5' },
@@ -114,6 +116,7 @@ onBeforeUnmount(() => {
 
     <main class="main">
       <OverviewPage v-if="route.menu === 'overview'" :summary="summary" @refresh="loadSummary" />
+      <PlayersPage v-else-if="route.menu === 'players'" />
       <template v-else-if="route.menu === 'boards'">
         <BoardEditor
           v-if="route.boardEdit"

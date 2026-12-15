@@ -57,6 +57,8 @@ public class ContentSchemaInitializer implements ApplicationRunner {
         createTableIfMissing("assistant_config_versions", "CREATE TABLE assistant_config_versions (id INT PRIMARY KEY AUTO_INCREMENT, config_json JSON, "
                 + "model_id INT NULL, model_name VARCHAR(120) NULL, notes VARCHAR(500) NULL, published_by VARCHAR(100) NULL, "
                 + "create_time DATETIME DEFAULT CURRENT_TIMESTAMP)");
+        createTableIfMissing("user_active_days", "CREATE TABLE user_active_days (openid VARCHAR(100) NOT NULL, active_date DATE NOT NULL, "
+                + "first_time DATETIME NOT NULL, last_time DATETIME NOT NULL, PRIMARY KEY (openid, active_date))");
         createTableIfMissing("world_lore", "CREATE TABLE world_lore (id INT PRIMARY KEY, content TEXT, update_time DATETIME DEFAULT CURRENT_TIMESTAMP)");
         // 帖子的标题、分类和关联板子（酒馆页的分类筛选和板子标签）
         addColumnIfMissing("posts", "title", "ALTER TABLE posts ADD COLUMN title VARCHAR(60) NULL");

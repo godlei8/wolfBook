@@ -437,3 +437,99 @@ export interface AdminPlaygroundResult {
   timings: Record<string, number>
   totalMs: number
 }
+
+// ---------- 玩家页（/admin/players） ----------
+
+export interface PlayerTotals {
+  players: number
+  newInRange: number
+  newToday: number
+  newYesterday: number
+  newSameDayLastWeek: number
+  /** 打开过或做过事 */
+  active: number
+  /** 入座、建房、记笔记、问问、收藏做过任意一件 */
+  acted: number
+  /** 上一段同样长的时间里活跃的人 */
+  activePrev: number
+  seatedEver: number
+  retentionCohort: number
+  retentionReturned: number
+}
+
+export interface PlayerDaily {
+  date: string
+  newPlayers: number
+  active: number
+  acted: number
+  games: number
+}
+
+export interface PlayerFeature {
+  key: 'seat' | 'host' | 'note' | 'ask' | 'favorite'
+  label: string
+  users: number
+  count: number
+}
+
+export interface PlayerFunnelStep {
+  key: string
+  label: string
+  users: number
+}
+
+export interface PlayerOverview {
+  days: number
+  today: string
+  totals: PlayerTotals
+  daily: PlayerDaily[]
+  features: PlayerFeature[]
+  funnel: PlayerFunnelStep[]
+  games: {
+    started: number
+    finished: number
+    avgPlayers: number
+    withJudge: number
+    withoutJudge: number
+    topBoards: { name: string; games: number }[]
+  }
+  /** 周一到周日 × 0~23 点 */
+  heat: number[][]
+}
+
+export interface PlayerRow {
+  openid: string
+  nickname: string | null
+  avatar: string | null
+  createTime: string
+  lastActiveTime: string | null
+  lastOpenTime: string | null
+  played: number
+  hosted: number
+  notes: number
+  asks: number
+  favorites: number
+  topBoard: string | null
+}
+
+export interface PlayersList {
+  today: string
+  players: PlayerRow[]
+}
+
+export interface PlayerTimelineItem {
+  time: string
+  kind: 'seat' | 'host' | 'note' | 'ask' | 'favorite' | 'join'
+  title: string
+  detail: string | null
+  result: 'win' | 'lose' | 'draw' | 'playing' | 'lobby' | 'good' | 'wolf' | null
+}
+
+export interface PlayerDetail {
+  player: PlayerRow
+  activeDays: number
+  roles: { role: string; count: number }[]
+  good: { wins: number; losses: number }
+  wolf: { wins: number; losses: number }
+  timeline: PlayerTimelineItem[]
+}

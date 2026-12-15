@@ -59,6 +59,14 @@ CREATE TABLE users (
   create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE user_active_days (
+  openid VARCHAR(100) NOT NULL,
+  active_date DATE NOT NULL,
+  first_time DATETIME NOT NULL,
+  last_time DATETIME NOT NULL,
+  PRIMARY KEY (openid, active_date)
+);
+
 CREATE TABLE user_favorite_boards (
   id BIGINT PRIMARY KEY AUTO_INCREMENT,
   openid VARCHAR(100) NOT NULL,

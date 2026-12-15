@@ -1616,6 +1616,57 @@ class BackendApplicationTests {
         return objectMapper.readTree(published).path("data").path("id").asInt();
     }
 
+    @Test
+    void openingTheAppIsRecordedAndAdminSeesPlayerStats() throws Exception {
+        String loginResponse = mockMvc.perform(post("/api/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\":\"mock-player-stats\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode login = objectMapper.readTree(loginResponse).path("data");
+        String userToken = login.path("token").asText();
+        String openid = login.path("user").path("openid").asText();
+
+        mockMvc.perform(get("/api/boards").header("Authorization", "Bearer " + userToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/boards").header("Authorization", "Bearer " + userToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/boards").header("Authorization", "Bearer not-a-token")).andExpect(status().isOk());
+
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(1) FROM user_active_days WHERE openid = ? AND active_date = CURRENT_DATE", Integer.class, openid);
+        org.junit.jupiter.api.Assertions.assertEquals(1, rows);
+
+        mockMvc.perform(get("/admin/players/overview"))
+                .andExpect(jsonPath("$.code").value(4001));
+        mockMvc.perform(get("/admin/players").header("Authorization", "Bearer " + userToken))
+                .andExpect(jsonPath("$.code").value(4001));
+
+        String admin = "Bearer " + loginAndGetAdminToken();
+        mockMvc.perform(get("/admin/players/overview").param("days", "7").header("Authorization", admin))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.days").value(7))
+                .andExpect(jsonPath("$.data.daily.length()").value(30))
+                .andExpect(jsonPath("$.data.features.length()").value(5))
+                .andExpect(jsonPath("$.data.heat.length()").value(7));
+        String players = mockMvc.perform(get("/admin/players").header("Authorization", admin))
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode me = null;
+        for (JsonNode row : objectMapper.readTree(players).path("data").path("players")) {
+            if (openid.equals(row.path("openid").asText())) {
+                me = row;
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(me);
+        org.junit.jupiter.api.Assertions.assertFalse(me.path("lastOpenTime").isNull());
+
+        mockMvc.perform(get("/admin/players/detail").param("openid", openid).header("Authorization", admin))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.player.openid").value(openid))
+                .andExpect(jsonPath("$.data.timeline[0].kind").exists());
+        mockMvc.perform(get("/admin/players/detail").param("openid", "nobody").header("Authorization", admin))
+                .andExpect(jsonPath("$.code").value(4004));
+    }
+
     private String loginAndGetToken() throws Exception {
         String loginBody = """
                 {"code":"mock-code"}

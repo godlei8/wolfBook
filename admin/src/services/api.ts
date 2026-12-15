@@ -25,6 +25,9 @@ import type {
   RoleDraft,
   RoleDraftRequest,
   WorldLore,
+  PlayerDetail,
+  PlayerOverview,
+  PlayersList,
 } from '../types'
 
 const TOKEN_KEY = 'wolfbook_admin_token'
@@ -106,6 +109,15 @@ export const api = {
   },
   async getSummary() {
     return unwrap<DashboardSummary>(http.get('/admin/summary'))
+  },
+  async getPlayerOverview(days: number) {
+    return unwrap<PlayerOverview>(http.get('/admin/players/overview', { params: { days } }))
+  },
+  async getPlayers() {
+    return unwrap<PlayersList>(http.get('/admin/players'))
+  },
+  async getPlayerDetail(openid: string) {
+    return unwrap<PlayerDetail>(http.get('/admin/players/detail', { params: { openid } }))
   },
   async getBoards() {
     return unwrap<Board[]>(http.get('/admin/boards'))
