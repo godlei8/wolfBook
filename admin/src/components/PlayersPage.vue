@@ -7,6 +7,7 @@ import PlayerDrawer from './players/PlayerDrawer.vue'
 import { api } from '../services/api'
 import type { PlayerOverview, PlayerRow } from '../types'
 import { resolveMediaUrl } from '../utils/media'
+import { go, route } from '../utils/route'
 import {
   FILTERS,
   RANGES,
@@ -52,6 +53,8 @@ const page = ref(1)
 const opened = ref<string | null>(null)
 const hover = ref<number | null>(null)
 
+// 两个 tab：统计（#/players）和玩家名单（#/players/list），刷新不丢
+const tab = computed(() => route.value.playersTab)
 const rangeLabel = computed(() => RANGES.find((range) => range.days === days.value)?.label || `近 ${days.value} 天`)
 const totals = computed(() => overview.value?.totals)
 
@@ -186,7 +189,7 @@ function initial(row: PlayerRow) {
     title="玩家"
     description="谁来过夜镇、谁常来、来了都做什么。只算登录过的玩家；没登录的访客去微信公众平台「数据分析」看。"
   >
-    <template #actions>
+    <template v-if="tab === 'stats'" #actions>
       <div class="nt-seg pl-range" role="tablist" aria-label="时间范围">
         <button
           v-for="range in RANGES"
@@ -203,6 +206,14 @@ function initial(row: PlayerRow) {
     </template>
   </PageHeader>
 
+  <div class="pl-tabs" role="tablist" aria-label="玩家页">
+    <button type="button" role="tab" class="pl-tab" :class="{ on: tab === 'stats' }" :aria-selected="tab === 'stats'" @click="go('players')">统计</button>
+    <button type="button" role="tab" class="pl-tab" :class="{ on: tab === 'list' }" :aria-selected="tab === 'list'" @click="go('players/list')">
+      玩家名单<span class="pl-count">{{ players.length }}</span>
+    </button>
+  </div>
+
+  <template v-if="tab === 'stats'">
   <p v-if="overviewError" class="pl-error">{{ overviewError }} <button class="nt-btn nt-btn--ghost nt-btn--small" type="button" @click="loadOverview">再试一次</button></p>
 
   <section class="pl-stats" aria-label="玩家数">
@@ -349,12 +360,9 @@ function initial(row: PlayerRow) {
       </div>
     </section>
   </div>
+  </template>
 
-  <section class="nt-panel" aria-labelledby="pl-list-title">
-    <div class="pl-head">
-      <h2 id="pl-list-title" class="nt-h2">玩家名单</h2>
-      <span class="pl-sub">点一行看这个人的经历</span>
-    </div>
+  <section v-else class="nt-panel" aria-label="玩家名单">
     <div class="pl-tools">
       <input v-model="keyword" class="nt-input pl-search" type="search" placeholder="搜昵称" aria-label="搜昵称" />
       <button
@@ -367,6 +375,7 @@ function initial(row: PlayerRow) {
       >
         {{ item.label }} {{ counts[item.key] }}
       </button>
+      <span class="pl-sub pl-tools__hint">点一行看这个人的经历</span>
     </div>
     <p v-if="listError" class="pl-error">{{ listError }} <button class="nt-btn nt-btn--ghost nt-btn--small" type="button" @click="loadPlayers">再试一次</button></p>
     <div class="pl-table-wrap">
@@ -428,6 +437,58 @@ function initial(row: PlayerRow) {
 <style scoped>
 .pl-range button {
   flex: none;
+}
+
+.pl-tabs {
+  display: flex;
+  gap: 28px;
+  border-bottom: 1px solid var(--panel-line);
+}
+
+.pl-tab {
+  height: 48px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font: 700 16px var(--sans);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.pl-tab:hover,
+.pl-tab.on {
+  color: var(--text);
+}
+
+.pl-tab.on {
+  border-bottom-color: var(--gold);
+}
+
+.pl-tab:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
+}
+
+.pl-count {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--panel-raised);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pl-tools__hint {
+  margin-left: auto;
 }
 
 .pl-error {

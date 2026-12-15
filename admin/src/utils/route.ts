@@ -21,7 +21,9 @@ export const route = computed(() => {
   const boardEdit = menu === 'boards' && second ? (second === 'new' ? 'new' : Number(second) || null) : null
   // ai/knowledge、ai/settings/models：AI 助手页的哪一块、设置的哪一小节（utils/aiAdmin.ts 的 parseAiPath 解析）
   const aiParts = menu === 'ai' ? [second, ...rest].filter(Boolean) : []
-  return { menu, boardEdit, aiParts }
+  // players 统计，players/list 玩家名单
+  const playersTab: 'stats' | 'list' = menu === 'players' && second === 'list' ? 'list' : 'stats'
+  return { menu, boardEdit, aiParts, playersTab }
 })
 
 export function go(target: string) {

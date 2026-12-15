@@ -44,6 +44,9 @@ class JudgeFlowIntegrationTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private com.wolfbook.backend.service.JudgeRoomCleanupService roomCleanup;
+
 
     @Test
     void onlyJudgeCanStartAndAdvance() throws Exception {
@@ -3000,6 +3003,67 @@ class JudgeFlowIntegrationTests {
         JsonNode moved = seat(game, game.host, "move", PLAYER_COUNT);
         Assertions.assertEquals(0, moved.path("code").asInt(), moved.toString());
         Assertions.assertTrue(moved.path("data").path("host").asBoolean(), "房主换了座位还是房主");
+    }
+
+    // ---- 过期房间自动清理（用户给定：大厅 24 小时没动静删掉，对局 6 小时没动静记流局，打完的留着）----
+
+    @Test
+    void idleLobbyRoomIsDeletedAndARecentOneIsKept() throws Exception {
+        Game idle = lobbyGame();
+        Game fresh = lobbyGame();
+        backdate(idle, 25, true);
+        roomCleanup.cleanUp(nowInBeijing());
+        Assertions.assertEquals(0, rowsOf("judge_rooms", idle));
+        Assertions.assertEquals(0, rowsOf("judge_room_players", idle));
+        Assertions.assertEquals(0, rowsOf("judge_action_events", idle));
+        Assertions.assertEquals(4004, raw(idle, idle.host).path("code").asInt());
+        Assertions.assertEquals(0, raw(fresh, fresh.host).path("code").asInt());
+    }
+
+    @Test
+    void lobbyRoomWithRecentSeatActivityIsKept() throws Exception {
+        // 房间那一行很久没改，但最近还有人进来 / 准备，不算过期
+        Game game = lobbyGame();
+        backdate(game, 25, false);
+        roomCleanup.cleanUp(nowInBeijing());
+        Assertions.assertEquals(1, rowsOf("judge_rooms", game));
+        Assertions.assertEquals("lobby", raw(game, game.host).path("data").path("roomStatus").asText());
+    }
+
+    @Test
+    void abandonedGameEndsAsDrawAndAnActiveOneGoesOn() throws Exception {
+        Game abandoned = startedGame();
+        Game active = startedGame();
+        backdate(abandoned, 7, true);
+        roomCleanup.cleanUp(nowInBeijing());
+        JsonNode ended = raw(abandoned, abandoned.host).path("data");
+        Assertions.assertEquals("finished", ended.path("roomStatus").asText(), ended.toString());
+        Assertions.assertEquals("流局", ended.path("winnerCamp").asText());
+        Assertions.assertEquals("result", ended.path("currentPhase").asText());
+        Assertions.assertEquals("playing", raw(active, active.host).path("data").path("roomStatus").asText());
+        // 打完的房间不再动它
+        backdate(abandoned, 24 * 30, true);
+        roomCleanup.cleanUp(nowInBeijing());
+        Assertions.assertEquals(1, rowsOf("judge_rooms", abandoned));
+    }
+
+    private static java.time.LocalDateTime nowInBeijing() {
+        return java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"));
+    }
+
+    /** 把房间（以及 everything=true 时它的座位和事件）的时间往前拨 hours 小时。 */
+    private void backdate(Game game, int hours, boolean everything) {
+        java.sql.Timestamp past = java.sql.Timestamp.valueOf(nowInBeijing().minusHours(hours));
+        jdbcTemplate.update("UPDATE judge_rooms SET create_time = ?, update_time = ? WHERE room_id = ?", past, past, game.roomId);
+        if (everything) {
+            jdbcTemplate.update("UPDATE judge_room_players SET create_time = ?, update_time = ? WHERE room_id = ?", past, past, game.roomId);
+            jdbcTemplate.update("UPDATE judge_action_events SET create_time = ? WHERE room_id = ?", past, game.roomId);
+        }
+    }
+
+    private int rowsOf(String table, Game game) {
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE room_id = ?", Integer.class, game.roomId);
+        return count == null ? 0 : count;
     }
 
     // ---- 解散房间、离开、请离（用户给定：只在大厅；房主解散，玩家自己离开，房主可以请人离开；解散的房间就没有了）----

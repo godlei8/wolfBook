@@ -14,6 +14,9 @@ mybatis-plus:
     map-underscore-to-camel-case: true
 
 wolfbook:
+  judge:
+    cleanup:
+      enabled: false
   upload:
     provider: local
     dir: ./target/test-uploads
