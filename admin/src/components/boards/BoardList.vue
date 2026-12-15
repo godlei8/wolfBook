@@ -6,7 +6,7 @@ import RoleToken from '../ui/RoleToken.vue'
 import CampBar from '../ui/CampBar.vue'
 import { api } from '../../services/api'
 import type { Board, Role } from '../../types'
-import { campSegments, featuredBoards, lineupSize, pickLineupArt, roleImage, sortLineup, JUDGE_SUPPORT_META, judgeSupport } from '../../utils/board'
+import { campSegments, featuredBoards, lineupSize, pickLineupArt, roleImage, sortLineup, JUDGE_SUPPORT_META, judgeSupport, type JudgeSupportLevel } from '../../utils/board'
 import { resolveMediaUrl } from '../../utils/media'
 import { clampPage, paginate } from '../../utils/pagination'
 import { go } from '../../utils/route'
@@ -21,12 +21,21 @@ const roles = ref<Role[]>([])
 const keyword = ref('')
 const playerFilter = ref<number | 'ALL'>('ALL')
 const difficultyFilter = ref('ALL')
+const supportFilter = ref<JudgeSupportLevel | 'ALL'>('ALL')
 const gapFilter = ref<'ALL' | 'online' | 'offline' | 'noBackground' | 'mismatch'>('ALL')
 const page = ref(1)
 const busyId = ref<number | null>(null)
 
 const rolesById = computed(() => new Map(roles.value.map((role) => [role.id, role])))
 const playerOptions = computed(() => [...new Set(boards.value.map((board) => board.playerCount))].sort((a, b) => a - b))
+// 人数只有一两种时筛了没用，三种以上才显示
+const showPlayerFilter = computed(() => playerOptions.value.length >= 3)
+const supportOf = (board: Board) => judgeSupport(board.roles, rolesById.value).level
+const supportOptions = computed(() =>
+  (['full', 'partial', 'manual_only'] as JudgeSupportLevel[])
+    .map((level) => ({ level, label: JUDGE_SUPPORT_META[level].label, count: boards.value.filter((board) => supportOf(board) === level).length }))
+    .filter((item) => item.count),
+)
 const featuredIds = computed(() => featuredBoards(boards.value).map((board) => board.id))
 
 function mismatch(board: Board) {
@@ -49,6 +58,7 @@ const filtered = computed(() => {
     if (text && !haystack.includes(text)) return false
     if (playerFilter.value !== 'ALL' && board.playerCount !== playerFilter.value) return false
     if (difficultyFilter.value !== 'ALL' && board.difficulty !== difficultyFilter.value) return false
+    if (supportFilter.value !== 'ALL' && supportOf(board) !== supportFilter.value) return false
     if (gapFilter.value === 'online' && board.status !== 1) return false
     if (gapFilter.value === 'offline' && board.status === 1) return false
     if (gapFilter.value === 'noBackground' && board.backgroundImage) return false
@@ -82,7 +92,7 @@ function fanCards(board: Board) {
   return picked.slice(0, 3)
 }
 
-watch([keyword, playerFilter, difficultyFilter, gapFilter], () => {
+watch([keyword, playerFilter, difficultyFilter, supportFilter, gapFilter], () => {
   page.value = 1
 })
 
@@ -193,13 +203,21 @@ onMounted(load)
   </section>
 
   <section class="filters" aria-label="筛选">
-    <span class="filters__label">人数</span>
-    <button type="button" class="nt-chip" :class="{ 'nt-chip--on': playerFilter === 'ALL' }" @click="playerFilter = 'ALL'">全部</button>
-    <button v-for="count in playerOptions" :key="count" type="button" class="nt-chip" :class="{ 'nt-chip--on': playerFilter === count }" @click="playerFilter = count">{{ count }} 人</button>
-    <span class="nt-divider"></span>
-    <span class="filters__label">难度</span>
-    <button v-for="level in ['ALL', '入门', '进阶', '烧脑']" :key="level" type="button" class="nt-chip" :class="{ 'nt-chip--on': difficultyFilter === level }" @click="difficultyFilter = level">{{ level === 'ALL' ? '全部' : level }}</button>
-    <span class="filters__note">首页推荐按「有背景图优先」取前 5 个</span>
+    <div class="filters__row">
+      <span class="filters__label">法官</span>
+      <button type="button" class="nt-chip" :class="{ 'nt-chip--on': supportFilter === 'ALL' }" @click="supportFilter = 'ALL'">全部</button>
+      <button v-for="item in supportOptions" :key="item.level" type="button" class="nt-chip" :class="{ 'nt-chip--on': supportFilter === item.level }" @click="supportFilter = item.level">{{ item.label }}<em>{{ item.count }}</em></button>
+      <span class="nt-divider"></span>
+      <span class="filters__label">难度</span>
+      <button v-for="level in ['ALL', '入门', '进阶', '烧脑']" :key="level" type="button" class="nt-chip" :class="{ 'nt-chip--on': difficultyFilter === level }" @click="difficultyFilter = level">{{ level === 'ALL' ? '全部' : level }}</button>
+      <template v-if="showPlayerFilter">
+        <span class="nt-divider"></span>
+        <span class="filters__label">人数</span>
+        <button type="button" class="nt-chip" :class="{ 'nt-chip--on': playerFilter === 'ALL' }" @click="playerFilter = 'ALL'">全部</button>
+        <button v-for="count in playerOptions" :key="count" type="button" class="nt-chip" :class="{ 'nt-chip--on': playerFilter === count }" @click="playerFilter = count">{{ count }} 人</button>
+      </template>
+      <span class="filters__note">首页推荐按「有背景图优先」取前 5 个</span>
+    </div>
   </section>
 
   <div v-if="loading && !boards.length" class="nt-empty">正在翻板子…</div>
@@ -345,10 +363,23 @@ onMounted(load)
 
 .filters {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.filters__row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
+
+.filters .nt-chip em {
+  margin-left: 6px;
+  font-style: normal;
+  opacity: 0.6;
+}
+
 
 .filters__label {
   font-size: 13px;
