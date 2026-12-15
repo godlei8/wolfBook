@@ -7,6 +7,7 @@ import storage from '../../services/storage'
 import userData from '../../services/user-data'
 import { getNavInsets } from '../../utils/nav'
 import { syncTabBar } from '../../utils/tabbar'
+import { versionLabel } from '../../utils/app-update'
 
 const DEFAULT_NICKNAME_PREFIX = '微信用户'
 const insets = getNavInsets()
@@ -15,6 +16,14 @@ const user = ref(null)
 const profileEditorVisible = ref(false)
 // 「关于与致谢」面板（音乐署名在这里）
 const aboutVisible = ref(false)
+// 手机上跑的是哪个版本（线上版有版本号），排查「发了新版怎么没变」用
+const appVersion = (() => {
+  try {
+    return versionLabel(uni.getAccountInfoSync ? uni.getAccountInfoSync() : null)
+  } catch (error) {
+    return ''
+  }
+})()
 const loginLoading = ref(false)
 const profileSaving = ref(false)
 
@@ -371,6 +380,7 @@ onShareAppMessage(() => ({ title: '月下狼书 · 狼人杀板子、规则和�
           <text class="me-credit__line">Licensed under Creative Commons: By Attribution 4.0</text>
           <text class="me-credit__line">http://creativecommons.org/licenses/by/4.0/</text>
         </view>
+        <text v-if="appVersion" class="nt-meta">月下狼书 · {{ appVersion }}</text>
         <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--ghost" @tap="aboutVisible = false">知道了</view>
       </view>
     </view>

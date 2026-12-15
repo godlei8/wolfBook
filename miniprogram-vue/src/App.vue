@@ -1,7 +1,13 @@
 <script>
+import { watchForUpdate } from './utils/app-update.js'
+
 export default {
   onLaunch() {
     console.log('Wolfbook app launch')
+    // 发了新版本：下载好就问要不要重启换上（App 这一层没有统一弹窗的宿主，用原生弹窗）
+    // #ifdef MP-WEIXIN
+    watchForUpdate(uni, uni.showModal)
+    // #endif
   },
 }
 </script>
