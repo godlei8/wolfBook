@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from './ui/PageHeader.vue'
 import RoleEditor from './roles/RoleEditor.vue'
@@ -8,8 +8,19 @@ import type { Board, Role, WorldEvent } from '../types'
 import { CAMP_META, CAMP_ORDER, type CampKey, MECHANIC_LABELS, campOf, roleAccent } from '../utils/board'
 import { resolveMediaUrl } from '../utils/media'
 import { checkRole, eventRoleIds } from '../utils/roleCompleteness'
+import { clampPage, gridColumns, gridPageSize, paginate } from '../utils/pagination'
 
 const emit = defineEmits<{ changed: [] }>()
+
+// 卡片网格（.grid：minmax(200px, 1fr)、间距 18）一页放满三行，不会没铺满就翻页
+const CARD_MIN = 200
+const CARD_GAP = 18
+const PAGE_ROWS = 3
+const filtersEl = ref<HTMLElement | null>(null)
+const columns = ref(4)
+const page = ref(1)
+const pageSize = computed(() => gridPageSize(columns.value, PAGE_ROWS))
+let resizeObserver: ResizeObserver | null = null
 
 const loading = ref(false)
 const roles = ref<Role[]>([])
@@ -57,6 +68,17 @@ const filtered = computed(() => {
     if (text && !`${role.name}${role.alias || ''}`.includes(text)) return false
     return true
   })
+})
+
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
+const paged = computed(() => paginate(filtered.value, page.value, pageSize.value))
+
+watch([keyword, campFilter, onlyMissingArt, onlyIncomplete], () => {
+  page.value = 1
+})
+
+watch([() => filtered.value.length, pageSize], ([total, size]) => {
+  page.value = clampPage(page.value, size, total)
 })
 
 function cardImage(role: Role) {
@@ -120,7 +142,22 @@ async function onRemoved() {
   emit('changed')
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  // 筛选栏和网格一样宽，量它；后台标签页不渲染时 ResizeObserver 不回调，所以先量一次
+  const el = filtersEl.value
+  if (!el) return
+  const measure = () => {
+    columns.value = gridColumns(el.clientWidth, CARD_MIN, CARD_GAP)
+  }
+  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(measure)
+    resizeObserver.observe(el)
+  }
+})
+
+onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>
 
 <template>
@@ -136,7 +173,7 @@ onMounted(load)
     </template>
   </PageHeader>
 
-  <section class="filters" aria-label="筛选">
+  <section ref="filtersEl" class="filters" aria-label="筛选">
     <button type="button" class="nt-chip" :class="{ 'nt-chip--on': campFilter === 'ALL' }" @click="campFilter = 'ALL'">全部 {{ roles.length }}</button>
     <button v-for="camp in CAMP_ORDER" :key="camp" type="button" class="nt-chip" :class="{ 'nt-chip--on': campFilter === camp }" @click="campFilter = camp">
       <span class="nt-dot" :style="{ background: CAMP_META[camp].color }"></span>{{ CAMP_META[camp].label }} {{ counts[camp] }}
@@ -155,7 +192,7 @@ onMounted(load)
       <p v-if="loading && !roles.length" class="nt-empty">正在翻图鉴…</p>
       <p v-else-if="!filtered.length" class="nt-empty">没有符合条件的角色</p>
       <button
-        v-for="role in filtered"
+        v-for="role in paged"
         :key="role.id"
         type="button"
         class="rc"
@@ -180,8 +217,14 @@ onMounted(load)
         </span>
       </button>
     </section>
-
   </div>
+
+  <footer v-if="filtered.length" class="pager">
+    <span>共 {{ filtered.length }} 个角色，显示 {{ (page - 1) * pageSize + 1 }}–{{ Math.min(page * pageSize, filtered.length) }}</span>
+    <div v-if="pageCount > 1" class="pager__btns">
+      <button v-for="n in pageCount" :key="n" type="button" class="nt-chip" :class="{ 'nt-chip--on': n === page }" :aria-current="n === page ? 'page' : undefined" @click="page = n">{{ n }}</button>
+    </div>
+  </footer>
 
   <el-dialog
     v-model="dialogOpen"
@@ -369,4 +412,19 @@ onMounted(load)
   gap: 6px;
 }
 
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.pager__btns {
+  display: flex;
+  gap: 8px;
+}
 </style>
