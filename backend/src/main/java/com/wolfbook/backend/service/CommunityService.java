@@ -33,6 +33,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class CommunityService {
+    static final String DELETED_AUTHOR = "已注销用户";
+
 
     private final PostMapper postMapper;
     private final CommentMapper commentMapper;
@@ -118,7 +120,7 @@ public class CommunityService {
     public WolfbookDtos.PostDetailView getPostDetail(Integer id, String authorization) {
         String currentUser = tokenService.resolveUser(authorization);
         Post post = converter.toPost(getVisiblePostEntity(id));
-        UserProfile author = getUser(post.openid());
+        UserProfile author = authorOf(post.openid());
         List<WolfbookDtos.CommentView> comments = commentMapper.selectList(
                         new LambdaQueryWrapper<CommentEntity>()
                                 .eq(CommentEntity::getPostId, id)
@@ -247,6 +249,16 @@ public class CommunityService {
         return converter.toUserProfile(entity);
     }
 
+    /** 帖子 / 评论的作者：账号被删掉了也照样显示内容，作者写「已注销用户」，免得一条孤儿记录拖垮整个列表。 */
+    private UserProfile authorOf(String openid) {
+        UserEntity entity = openid == null ? null : userMapper.selectById(openid);
+        return entity == null ? deletedAuthor(openid) : converter.toUserProfile(entity);
+    }
+
+    private UserProfile deletedAuthor(String openid) {
+        return new UserProfile(openid, DELETED_AUTHOR, null, 0, null);
+    }
+
     public Report getReport(Integer id) {
         ReportEntity entity = reportMapper.selectById(id);
         if (entity == null) {
@@ -260,7 +272,7 @@ public class CommunityService {
     }
 
     private WolfbookDtos.PostSummaryView toPostSummary(Post post, String currentUser, UserProfile loadedAuthor, boolean includeAuthorOpenid) {
-        UserProfile author = loadedAuthor != null ? loadedAuthor : getUser(post.openid());
+        UserProfile author = loadedAuthor != null ? loadedAuthor : authorOf(post.openid());
         return new WolfbookDtos.PostSummaryView(
                 post.id(),
                 includeAuthorOpenid ? author.openid() : null,
@@ -285,7 +297,7 @@ public class CommunityService {
     }
 
     private WolfbookDtos.CommentView toCommentView(Comment comment, String currentUser, boolean includeAuthorOpenid) {
-        UserProfile author = getUser(comment.openid());
+        UserProfile author = authorOf(comment.openid());
         return new WolfbookDtos.CommentView(
                 comment.id(),
                 comment.postId(),
@@ -422,7 +434,7 @@ public class CommunityService {
             result.put(entity.getOpenid(), converter.toUserProfile(entity));
         }
         for (String openid : openids) {
-            result.computeIfAbsent(openid, this::getUser);
+            result.computeIfAbsent(openid, this::deletedAuthor);
         }
         return result;
     }

@@ -141,6 +141,44 @@ class CommunityIntegrationTests {
         Assertions.assertFalse(data.path("list").get(0).has("openid"), "作者 openid 不应下发到小程序");
     }
 
+    @Test
+    void postsAndCommentsOfADeletedAccountStillList() throws Exception {
+        // 作者账号被删掉后，他的帖子和评论照样能列出来（作者显示「已注销用户」），后台社区页不会整页报「用户不存在」
+        String token = login("community-gone");
+        int postId = createPost(token, "orphan post");
+        mockMvc.perform(post("/api/comments")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"postId\":" + postId + ",\"content\":\"orphan comment\"}"))
+                .andExpect(jsonPath("$.code").value(0));
+        jdbcTemplate.update("DELETE FROM users WHERE openid = (SELECT openid FROM posts WHERE id = ?)", postId);
+
+        String admin = loginAdmin();
+        String posts = mockMvc.perform(get("/admin/posts").param("size", "500").header("Authorization", "Bearer " + admin))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode postRoot = objectMapper.readTree(posts);
+        Assertions.assertEquals(0, postRoot.path("code").asInt(), posts);
+        Assertions.assertTrue(posts.contains("已注销用户"), posts);
+
+        String comments = mockMvc.perform(get("/admin/comments").param("size", "500").header("Authorization", "Bearer " + admin))
+                .andReturn().getResponse().getContentAsString();
+        Assertions.assertEquals(0, objectMapper.readTree(comments).path("code").asInt(), comments);
+
+        mockMvc.perform(get("/api/posts").param("size", "50"))
+                .andExpect(jsonPath("$.code").value(0));
+        mockMvc.perform(get("/api/posts/{id}", postId))
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.nickname").value("已注销用户"));
+    }
+
+    private String loginAdmin() throws Exception {
+        String body = mockMvc.perform(post("/admin/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"wolf123\"}"))
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).path("data").path("token").asText();
+    }
+
     private int createPost(String token, String content) throws Exception {
         String body = mockMvc.perform(post("/api/posts")
                         .header("Authorization", "Bearer " + token)
