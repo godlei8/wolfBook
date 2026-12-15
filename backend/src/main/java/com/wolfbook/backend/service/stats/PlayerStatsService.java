@@ -9,27 +9,34 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 /**
  * 从库里读后台「玩家」页要用的几张表（只取需要的列），交给纯函数 PlayerStats 去算。
  * 玩家量级是几百到几千人，一次全读进来在内存里算，MySQL 和 H2 用同一套 SQL。
+ * <p>
+ * 时间一律换成北京时间再算：线上容器和 MySQL 都是 UTC，各表的时间是按服务器时区存的；
+ * 只有 user_active_days 是 UserActivityTracker 直接按北京时间写的，不用换。
  */
 @Service
 public class PlayerStatsService {
 
+    static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
+
     private final JdbcTemplate jdbcTemplate;
+    private final ZoneId storageZone = ZoneId.systemDefault();
 
     public PlayerStatsService(@Qualifier("appJdbcTemplate") JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
     }
 
     public PlayerStats.Overview overview(int days) {
-        return PlayerStats.overview(load(null), LocalDate.now(), days);
+        return PlayerStats.overview(load(null), LocalDate.now(BEIJING), days);
     }
 
     public PlayersView players() {
-        return new PlayersView(LocalDate.now(), PlayerStats.players(load(null)));
+        return new PlayersView(LocalDate.now(BEIJING), PlayerStats.players(load(null)));
     }
 
     public PlayerStats.Detail detail(String openid) {
@@ -52,7 +59,7 @@ public class PlayerStatsService {
                 (rs, i) -> new PlayerStats.User(rs.getString("openid"), rs.getString("nickname"), rs.getString("avatar"), time(rs, "create_time")));
         List<PlayerStats.ActiveDay> activeDays = jdbcTemplate.query(
                 "SELECT openid, active_date, last_time FROM user_active_days" + byUser,
-                (rs, i) -> new PlayerStats.ActiveDay(rs.getString("openid"), rs.getObject("active_date", LocalDate.class), time(rs, "last_time")),
+                (rs, i) -> new PlayerStats.ActiveDay(rs.getString("openid"), rs.getObject("active_date", LocalDate.class), rs.getObject("last_time", LocalDateTime.class)),
                 args);
         List<PlayerStats.Room> rooms = jdbcTemplate.query(
                 "SELECT room_id, board_name, player_count, judge_mode, owner_user_id, room_status, winner_camp, create_time FROM judge_rooms",
@@ -84,8 +91,12 @@ public class PlayerStatsService {
         return new PlayerStats.Data(users, activeDays, rooms, seats, notes, asks, favorites);
     }
 
-    private static LocalDateTime time(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, LocalDateTime.class);
+    private LocalDateTime time(ResultSet rs, String column) throws SQLException {
+        return toBeijing(rs.getObject(column, LocalDateTime.class), storageZone);
+    }
+
+    static LocalDateTime toBeijing(LocalDateTime stored, ZoneId storedIn) {
+        return stored == null ? null : stored.atZone(storedIn).withZoneSameInstant(BEIJING).toLocalDateTime();
     }
 
 }

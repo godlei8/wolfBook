@@ -13,11 +13,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 记下登录玩家哪天打开过小程序（user_active_days 每人每天一行，带当天第一次和最后一次的时间）。
+ * 日期和时间都按北京时间写（线上服务器是 UTC，按服务器时间记的话「今天」会在早上 8 点才翻篇）。
  * 每个带用户 token 的 /api 请求都会经过这里；同一个人同一天 10 分钟内只写一次库，写失败只记日志、不影响请求。
  */
 @Component
@@ -32,7 +34,7 @@ public class UserActivityTracker {
 
     @Autowired
     public UserActivityTracker(@Qualifier("appJdbcTemplate") JdbcTemplate jdbcTemplate) {
-        this(jdbcTemplate, Clock.systemDefaultZone());
+        this(jdbcTemplate, Clock.system(ZoneId.of("Asia/Shanghai")));
     }
 
     UserActivityTracker(JdbcTemplate jdbcTemplate, Clock clock) {
