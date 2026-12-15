@@ -108,6 +108,8 @@ export const MECHANIC_LABELS: Record<string, string> = {
   idiot: '白痴',
   psychic: '通灵师',
   mech_wolf: '机械狼',
+  wolf_beauty: '狼美人',
+  knight: '骑士',
 }
 const MECHANIC_PRIORITY: Record<string, number> = { mech_wolf: 0, guard: 1, wolf: 2, witch: 3, seer: 4, psychic: 4, hunter: 5, idiot: 6 }
 const SOLO_WOLVES = ['石像鬼', '机械狼']

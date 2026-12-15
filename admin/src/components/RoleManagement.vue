@@ -171,11 +171,12 @@ onMounted(load)
           </span>
         </span>
         <span class="rc__foot" :style="{ borderTopColor: roleAccent(role) }">
-          <span class="rc__names">
-            <strong>{{ role.name }}</strong>
-            <em v-if="role.alias">{{ role.alias }}</em>
+          <strong class="rc__name">{{ role.name }}</strong>
+          <em class="rc__alias" :class="{ 'rc__alias--none': !role.alias }" :title="role.alias || ''">{{ role.alias || '还没有真名' }}</em>
+          <span class="rc__tags">
+            <i class="rc__tag" :style="{ color: CAMP_META[campOf(role)].color, borderColor: CAMP_META[campOf(role)].color }">{{ CAMP_META[campOf(role)].label }}</i>
+            <i class="rc__tag" :class="{ 'rc__tag--none': !role.mechanic }">{{ role.mechanic ? MECHANIC_LABELS[role.mechanic] || role.mechanic : '未设机制' }}</i>
           </span>
-          <small :style="{ color: CAMP_META[campOf(role)].color }">{{ CAMP_META[campOf(role)].label }} · {{ role.mechanic ? MECHANIC_LABELS[role.mechanic] || role.mechanic : '未设机制' }}</small>
         </span>
       </button>
     </section>
@@ -234,7 +235,7 @@ onMounted(load)
   flex: 999 1 480px;
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 18px;
 }
 
@@ -292,20 +293,53 @@ onMounted(load)
   font-size: 12px;
 }
 
-.rc__names {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.rc__names em {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--text-3);
+.rc__name {
+  font: 900 18px var(--serif);
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 真名常常很长（「奥菲莉亚·……」），最多两行，鼠标停上去看全 */
+.rc__alias {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+  min-height: calc(13px * 1.45 * 2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.rc__alias--none {
+  color: var(--text-3);
+}
+
+.rc__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rc__tag {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-line);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.rc__tag--none {
+  border-style: dashed;
+  color: var(--text-3);
 }
 
 .rc__gap {
@@ -326,20 +360,13 @@ onMounted(load)
 }
 
 .rc__foot {
-  padding: 10px 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px 14px;
   border-top: 4px solid var(--line);
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.rc__foot strong {
-  font: 900 16px var(--serif);
-}
-
-.rc__foot small {
-  margin-left: auto;
-  font-size: 12px;
+  flex-direction: column;
+  gap: 6px;
 }
 
 </style>
