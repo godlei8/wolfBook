@@ -41,3 +41,13 @@ export function pageNumbers(current: number, total: number): (number | '…')[] 
   }
   return result
 }
+
+/** CSS `repeat(auto-fill, minmax(minWidth, 1fr))` 在这个宽度下一行放几张（至少 1 张）。 */
+export function gridColumns(width: number, minWidth: number, gap: number) {
+  return Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
+}
+
+/** 卡片网格一页放整几行，不会没铺满就翻页。 */
+export function gridPageSize(columns: number, rows: number) {
+  return Math.max(1, columns) * rows
+}

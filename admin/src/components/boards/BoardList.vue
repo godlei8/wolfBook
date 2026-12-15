@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../ui/PageHeader.vue'
 import RoleToken from '../ui/RoleToken.vue'
@@ -8,12 +8,19 @@ import { api } from '../../services/api'
 import type { Board, Role } from '../../types'
 import { campSegments, featuredBoards, lineupSize, pickLineupArt, roleImage, sortLineup, JUDGE_SUPPORT_META, judgeSupport, type JudgeSupportLevel } from '../../utils/board'
 import { resolveMediaUrl } from '../../utils/media'
-import { clampPage, paginate } from '../../utils/pagination'
+import { clampPage, gridColumns, gridPageSize, paginate } from '../../utils/pagination'
 import { go } from '../../utils/route'
 
 const emit = defineEmits<{ changed: [] }>()
 
-const PAGE_SIZE = 9
+// 卡片网格（.grid：minmax(320px, 1fr)、间距 24）一页放满三行，宽屏一行 6 张就是 18 个，不会没铺满就翻页
+const CARD_MIN = 320
+const CARD_GAP = 24
+const PAGE_ROWS = 3
+const filtersEl = ref<HTMLElement | null>(null)
+const columns = ref(3)
+const PAGE_SIZE = computed(() => gridPageSize(columns.value, PAGE_ROWS))
+let resizeObserver: ResizeObserver | null = null
 
 const loading = ref(false)
 const boards = ref<Board[]>([])
@@ -67,10 +74,10 @@ const filtered = computed(() => {
   })
 })
 
-const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE)))
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / PAGE_SIZE.value)))
 
 const cards = computed(() =>
-  paginate(filtered.value, page.value, PAGE_SIZE).map((board) => {
+  paginate(filtered.value, page.value, PAGE_SIZE.value).map((board) => {
     const lineup = sortLineup(board.roles, rolesById.value)
     return {
       board,
@@ -96,12 +103,9 @@ watch([keyword, playerFilter, difficultyFilter, supportFilter, gapFilter], () =>
   page.value = 1
 })
 
-watch(
-  () => filtered.value.length,
-  (total) => {
-    page.value = clampPage(page.value, PAGE_SIZE, total)
-  },
-)
+watch([() => filtered.value.length, PAGE_SIZE], ([total, size]) => {
+  page.value = clampPage(page.value, size, total)
+})
 
 function toggleGap(key: typeof gapFilter.value) {
   gapFilter.value = gapFilter.value === key ? 'ALL' : key
@@ -166,7 +170,22 @@ async function removeBoard(board: Board) {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  // 筛选栏和网格一样宽，量它（网格没卡片时不渲染）
+  const el = filtersEl.value
+  if (!el) return
+  const measure = () => {
+    columns.value = gridColumns(el.clientWidth, CARD_MIN, CARD_GAP)
+  }
+  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(measure)
+    resizeObserver.observe(el)
+  }
+})
+
+onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>
 
 <template>
@@ -202,7 +221,7 @@ onMounted(load)
     </button>
   </section>
 
-  <section class="filters" aria-label="筛选">
+  <section ref="filtersEl" class="filters" aria-label="筛选">
     <div class="filters__row">
       <span class="filters__label">法官</span>
       <button type="button" class="nt-chip" :class="{ 'nt-chip--on': supportFilter === 'ALL' }" @click="supportFilter = 'ALL'">全部</button>
