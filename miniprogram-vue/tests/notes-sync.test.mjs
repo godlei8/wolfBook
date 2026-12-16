@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dayOf, encodeNote, seatOf } from '../src/utils/notes/model.js'
-import { addTargetTag, seatCards, setGuess, setJudgment, toggleClaim } from '../src/utils/notes/board.js'
+import { dayOf, decodeNote, encodeNote, seatOf } from '../src/utils/notes/model.js'
+import { recapByDay, recapBySeat } from '../src/utils/notes/recap.js'
 import { createRoomNote, roomNoteId, syncFromSnapshot } from '../src/utils/notes/sync.js'
 
 const NOW = '2026-11-16T12:00:00.000Z'
@@ -64,13 +64,19 @@ test('publicFactsAreRecordedAutomatically', () => {
   ], '票数记房间公布的那个数')
   assert.equal(dayOf(note, 1).exiled, 5)
   assert.deepEqual(dayOf(note, 2).dead, [])
-  assert.equal(seatCards(note, 2).find((card) => card.no === 5).line, '第 1 天放逐')
+  assert.equal(dayOf(note, 2).sheriff, 3, '当天的警长也记下，往回翻时不拿后来的警长说当时')
+  assert.equal(recapBySeat(note).find((row) => row.no === 5).out, '第 1 天被放逐')
 })
 
 test('syncingAgainChangesNothingAndKeepsMyMarks', () => {
   let note = syncFromSnapshot(createRoomNote(snapshot(), board, NOW), snapshot())
   assert.equal(syncFromSnapshot(note, snapshot()), note, '没有新的公开信息就原样返回，不用再存')
-  note = setJudgment(addTargetTag(toggleClaim(setGuess(note, 9, 'wolf'), 9, '预言家'), 2, 4, 'stand', 9), 2, '9、4 像一起的')
+  note = {
+    ...note,
+    seats: { ...note.seats, 9: { ...seatOf(note, 9), guess: 'wolf', claim: '预言家' } },
+    says: { 2: { 4: { tags: ['站 9'], text: '' } } },
+    dayData: { ...note.dayData, 2: { ...dayOf(note, 2), judgment: '9、4 像一起的' } },
+  }
   const later = syncFromSnapshot(note, snapshot({ sheriffSeatNo: 8 }))
   assert.deepEqual([seatOf(later, 9).guess, seatOf(later, 9).claim], ['wolf', '预言家'])
   assert.equal(dayOf(later, 2).judgment, '9、4 像一起的')
@@ -98,7 +104,7 @@ test('shotsExplosionsAndJudgeKillsAreRecordedToo', () => {
   assert.equal(dayOf(note, 2).exiled, 9)
   assert.deepEqual([seatOf(note, 2).out, seatOf(note, 9).out, seatOf(note, 1).out, seatOf(note, 12).out, seatOf(note, 6).out],
     ['night', 'exile', 'shot', 'boom', 'force'])
-  assert.equal(seatCards(note, 2).find((card) => card.no === 6).line, '第 2 天被点杀')
+  assert.equal(recapBySeat(note).find((row) => row.no === 6).out, '第 2 天被点杀')
 })
 
 test('nothingPrivateEverGetsIntoTheNote', () => {
@@ -127,8 +133,8 @@ test('aLobbySnapshotChangesNothing', () => {
 test('theSheriffElectionIsRecordedToo', () => {
   // 警长竞选的票型是全场公布的：谁上警、谁退水、谁投了谁、谁当选，自动记在那一天
   const note = syncFromSnapshot(createRoomNote(snapshot(), board, NOW), snapshot())
-  assert.deepEqual(dayOf(note, 1).election, { up: [3, 5, 9], off: [9], votes: [{ target: 3, voters: [1, 2, 4, 6, 8, 10] }], elected: 3, lost: false })
-  assert.deepEqual(dayOf(note, 2).election, { up: [], off: [], votes: [], elected: 0, lost: false }, '第 2 天没有竞选')
+  assert.deepEqual(dayOf(note, 1).election, { up: [3, 5, 9], off: [9], votes: [{ target: 3, voters: [1, 2, 4, 6, 8, 10] }], elected: 3, lost: false, open: false })
+  assert.deepEqual(dayOf(note, 2).election, { up: [], off: [], votes: [], elected: 0, lost: false, open: false }, '第 2 天没有竞选')
 
   // 还在警上发言：只知道谁上警
   const speaking = snapshot({
@@ -136,7 +142,7 @@ test('theSheriffElectionIsRecordedToo', () => {
     rounds: [{ dayNo: 1, nightDeaths: [], sheriff: { candidates: [3, 5, 9], withdrew: [], tallies: [], electedSeatNo: null, lost: false }, exile: [], skills: [] }],
   })
   assert.deepEqual(dayOf(syncFromSnapshot(createRoomNote(speaking, board, NOW), speaking), 1).election,
-    { up: [3, 5, 9], off: [], votes: [], elected: 0, lost: false })
+    { up: [3, 5, 9], off: [], votes: [], elected: 0, lost: false, open: false })
 
   // 警徽流失
   const lost = snapshot({
@@ -155,4 +161,44 @@ test('someoneTakenWhoAlreadyDiedLastNightStaysANightDeath', () => {
   const snap = snapshot({ rounds: [day1] })
   const note = syncFromSnapshot(createRoomNote(snap, board, NOW), snap)
   assert.deepEqual([seatOf(note, 7).out, seatOf(note, 12).out], ['night', 'boom'])
+})
+
+test('aPeacefulNightIsRecordedOnceItIsAnnounced', () => {
+  // 房间里夜里没人出局：天亮公布之后笔记里记成平安夜，打完看「全部记录」也是平安夜，不是「还没公布」
+  const note = syncFromSnapshot(createRoomNote(snapshot(), board, NOW), snapshot())
+  assert.equal(dayOf(note, 2).peace, true, '第 2 天白天了，第 2 夜没人出局就是平安夜')
+  assert.equal(dayOf(note, 1).peace, false, '首夜 7 号出局，不是平安夜')
+  const byDay = recapByDay(note, { room: true })
+  assert.equal(byDay.find((d) => d.day === 2).night.text, '平安夜')
+
+  // 还没天亮（夜里、警长竞选时）：死讯还没公布，不能先记成平安夜
+  for (const phase of ['night_action', 'sheriff_signup', 'sheriff_speech', 'sheriff_vote']) {
+    const early = snapshot({ currentPhase: phase })
+    assert.equal(dayOf(syncFromSnapshot(createRoomNote(early, board, NOW), early), 2).peace, false, phase)
+  }
+  // 往回看的那几天、打完的对局都算公布过了
+  const ended = snapshot({ roomStatus: 'finished', currentPhase: 'result' })
+  assert.equal(dayOf(syncFromSnapshot(createRoomNote(ended, board, NOW), ended), 2).peace, true)
+  const later = snapshot({ currentDay: 3, currentPhase: 'night_action' })
+  assert.equal(dayOf(syncFromSnapshot(createRoomNote(later, board, NOW), later), 2).peace, true)
+})
+
+test('knightDuelsAndMartyrdomAreRecordedToo', () => {
+  // roles/骑士.md：对方是狼人对方出局，是好人骑士出局；roles/狼美人.md：她白天出局，被她魅惑的人殉情
+  const day2 = {
+    dayNo: 2, nightDeaths: [2], sheriff: null, exile: [],
+    skills: [
+      { kind: 'duel', actorSeatNo: 9, targetSeatNo: 7, result: 'wolf' },
+      { kind: 'martyr', actorSeatNo: 7, targetSeatNo: 4 },
+    ],
+  }
+  const day3 = { dayNo: 3, nightDeaths: [5], sheriff: null, exile: [], skills: [{ kind: 'duel', actorSeatNo: 11, targetSeatNo: 3, result: 'good' }] }
+  const snap = snapshot({ currentDay: 3, rounds: [snapshot().rounds[0], day2, day3] })
+  const note = syncFromSnapshot(createRoomNote(snap, board, NOW), snap)
+  assert.deepEqual([7, 4, 9, 11, 3].map((no) => seatOf(note, no).out), ['duel', 'martyr', '', 'duel', ''])
+  assert.deepEqual([seatOf(note, 7).outDay, seatOf(note, 11).outDay], [2, 3])
+  // 存进笔记再读出来还在
+  const saved = decodeNote(encodeNote(note, NOW))
+  assert.deepEqual([7, 4, 11].map((no) => seatOf(saved, no).out), ['duel', 'martyr', 'duel'])
+  assert.equal(syncFromSnapshot(note, snap), note, '再同步一次没有新东西')
 })

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import PickSheet from '../../components/PickSheet.vue'
@@ -7,6 +7,7 @@ import api from '../../services/api'
 import userData from '../../services/user-data'
 import { isNoteV2 } from '../../utils/notes/model.js'
 import { newNoteSession } from '../../utils/notes/list.js'
+import { MAX_LINEUP, lineupBoard, lineupGroups, lineupTotal, stepRole } from '../../utils/notes/lineup.js'
 import { createImageFade } from '../../utils/motion.js'
 
 // 立绘加载完再淡入
@@ -24,6 +25,45 @@ const customBoardName = ref('')
 const customPlayerCount = ref(12)
 const saving = ref(false)
 
+// 自定义板子：从图鉴里点角色组阵容（utils/notes/lineup.js），人数就是阵容加起来；不选角色也能直接填人数
+const galleryRoles = ref([])
+const galleryError = ref('')
+const lineup = ref({})
+const lineupCount = computed(() => lineupTotal(lineup.value))
+const lineupView = computed(() => lineupGroups(galleryRoles.value, lineup.value))
+
+async function loadGallery() {
+  if (galleryRoles.value.length) return
+  galleryError.value = ''
+  try {
+    galleryRoles.value = await api.getRoles()
+  } catch (error) {
+    galleryError.value = '图鉴没加载出来，点这里重试'
+  }
+}
+
+// 我坐几号（新建时必选，笔记里不能改；桌上自己的座位下面写「我」）
+const mySeat = ref(0)
+const seatCount = computed(() => {
+  if (sessionMode.value === 'library') return selectedBoard.value?.playerCount || 0
+  return lineupCount.value || customPlayerCount.value || 0
+})
+const seatChoices = computed(() => Array.from({ length: seatCount.value }, (_, i) => i + 1))
+
+function pickMySeat(no) {
+  mySeat.value = no
+}
+
+function addRole(id) {
+  const next = stepRole(lineup.value, id, 1)
+  if (next === lineup.value) uni.showToast({ title: `最多 ${MAX_LINEUP} 人`, icon: 'none' })
+  lineup.value = next
+}
+
+function removeRole(id) {
+  lineup.value = stepRole(lineup.value, id, -1)
+}
+
 function makeId(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`
 }
@@ -33,6 +73,11 @@ const selectedBoard = computed(() => {
     return null
   }
   return boards.value[selectedBoardIndex.value]
+})
+
+// 人数变少了，选过的号不在了就清掉
+watch(seatCount, (count) => {
+  if (mySeat.value > count) mySeat.value = 0
 })
 
 const selectedBoardLabel = computed(() => {
@@ -60,8 +105,13 @@ function setSessionMode(mode) {
       customBoardName.value = selectedBoard.value.name
     }
     customPlayerCount.value = selectedBoard.value.playerCount
+    // 从选好的板子切过来：阵容先照着它摆好，再改
+    if (!lineupCount.value && !sessionId.value) {
+      lineup.value = Object.fromEntries((selectedBoard.value.roles || []).filter((role) => role.roleId).map((role) => [role.roleId, role.count || 1]))
+    }
   }
   sessionMode.value = mode
+  if (mode === 'custom' && !sessionId.value) loadGallery()
 }
 
 // 选板子用夜镇样式的底部面板（components/PickSheet.vue），不用系统的白色滚轮
@@ -87,7 +137,7 @@ function handleCustomBoardNameInput(event) {
 }
 
 function stepPlayerCount(delta) {
-  customPlayerCount.value = Math.min(20, Math.max(1, (customPlayerCount.value || 0) + delta))
+  customPlayerCount.value = Math.min(MAX_LINEUP, Math.max(1, (customPlayerCount.value || 0) + delta))
 }
 
 function handleCustomPlayerCountInput(event) {
@@ -96,7 +146,7 @@ function handleCustomPlayerCountInput(event) {
     customPlayerCount.value = 0
     return
   }
-  customPlayerCount.value = Math.min(20, Math.max(1, Number(digits)))
+  customPlayerCount.value = Math.min(MAX_LINEUP, Math.max(1, Number(digits)))
 }
 
 async function loadBoardOptions() {
@@ -153,30 +203,39 @@ function buildSessionPayload() {
       boardId: selectedBoard.value.id,
       boardName: selectedBoard.value.name,
       playerCount: selectedBoard.value.playerCount,
+      me: mySeat.value <= selectedBoard.value.playerCount ? mySeat.value : 0,
     }
   }
 
-  if (!customBoardName.value.trim()) {
-    uni.showToast({ title: '请输入自定义板子名称', icon: 'none' })
-    return null
-  }
-  if (!Number.isFinite(customPlayerCount.value) || customPlayerCount.value <= 0) {
-    uni.showToast({ title: '请输入有效玩家人数', icon: 'none' })
+  // 选了阵容：人数就是阵容加起来（改已有笔记时不动阵容）
+  const playerCount = !sessionId.value && lineupCount.value ? lineupCount.value : customPlayerCount.value
+  if (!Number.isFinite(playerCount) || playerCount <= 0) {
+    uni.showToast({ title: '请选角色或填人数', icon: 'none' })
     return null
   }
 
   return {
     boardMode: 'custom',
     boardId: null,
-    boardName: customBoardName.value.trim(),
-    playerCount: customPlayerCount.value,
+    boardName: customBoardName.value.trim() || `自定义 · ${playerCount} 人`,
+    playerCount,
+    me: mySeat.value <= playerCount ? mySeat.value : 0,
   }
+}
+
+function boardForNote() {
+  if (sessionMode.value === 'library') return selectedBoard.value
+  return lineupCount.value ? lineupBoard(galleryRoles.value, lineup.value) : null
 }
 
 async function saveSession() {
   if (saving.value) return
   const base = buildSessionPayload()
   if (!base) return
+  if (!sessionId.value && !base.me) {
+    uni.showToast({ title: '选一下你坐几号', icon: 'none' })
+    return
+  }
 
   // 成功后 redirectTo 会卸载本页，saving 保持 true 避免连点生成两条笔记
   saving.value = true
@@ -184,9 +243,10 @@ async function saveSession() {
     const current = sessionId.value ? await userData.getSessionById(sessionId.value) : null
     const now = new Date().toISOString()
     // 新建的都是新版笔记（座位盘 + 票型）；改已有笔记的对局信息时记录原样留着
+    const { me, ...info } = base
     const session = current
-      ? { sessionId: sessionId.value, ...base, createTime: current.createTime, updateTime: now, records: current.records || [] }
-      : newNoteSession({ sessionId: makeId('session'), base, board: sessionMode.value === 'library' ? selectedBoard.value : null, now })
+      ? { sessionId: sessionId.value, ...info, createTime: current.createTime, updateTime: now, records: current.records || [] }
+      : newNoteSession({ sessionId: makeId('session'), base, board: boardForNote(), now })
     const saved = await userData.saveSession(session)
     uni.redirectTo({ url: `/pages/sessions/${isNoteV2(saved) ? 'board' : 'detail'}?id=${saved.sessionId}` })
   } catch (error) {
@@ -234,6 +294,7 @@ async function initialize(options) {
     // 从法官房间"记笔记"进来时带上板子，直接预选
     preselectBoard(options)
   }
+  if (sessionMode.value === 'custom' && !sessionId.value) loadGallery()
 }
 
 onLoad((options) => {
@@ -308,7 +369,11 @@ onLoad((options) => {
             />
           </view>
           <text class="nt-label">玩家人数</text>
-          <view class="se-count">
+          <view v-if="!sessionId && lineupCount" class="se-total">
+            <text class="se-total__n serif">{{ lineupCount }}</text>
+            <text class="nt-meta">人，按下面的阵容算</text>
+          </view>
+          <view v-else class="se-count">
             <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-iconbtn" @tap="stepPlayerCount(-1)">－</view>
             <input
               :value="customPlayerCount > 0 ? String(customPlayerCount) : ''"
@@ -322,9 +387,52 @@ onLoad((options) => {
             <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-iconbtn" @tap="stepPlayerCount(1)">＋</view>
             <text class="nt-meta">人</text>
           </view>
-          <text class="nt-meta">建议 6 ~ 15 人，特殊板型可以手动改。</text>
+        </view>
+
+        <view v-if="!sessionId" class="nt-panel se-lineup">
+          <view class="se-lineup__head">
+            <text class="nt-label">阵容</text>
+            <text class="nt-meta">点角色加一个，最多 {{ MAX_LINEUP }} 人</text>
+          </view>
+          <text v-if="galleryError" class="se-error" @tap="loadGallery">{{ galleryError }}</text>
+          <text v-else-if="!lineupView.length" class="nt-meta">正在打开图鉴…</text>
+          <view v-for="group in lineupView" :key="group.key" class="se-group">
+            <text class="se-group__t">{{ group.title }}<text v-if="group.count" class="se-group__n"> · {{ group.count }}</text></text>
+            <view class="se-grid">
+              <view
+                v-for="role in group.roles"
+                :key="role.id"
+                class="se-role"
+                :class="['se-role--' + group.key, role.count ? 'se-role--on' : '']"
+                hover-class="nt-press-dim"
+                @tap="addRole(role.id)"
+              >
+                <view class="se-role__face">
+                  <image v-if="role.icon" class="se-role__img" :src="role.icon" mode="aspectFill" webp />
+                  <text v-else class="se-role__ch">{{ role.char }}</text>
+                  <text v-if="role.count" class="se-role__n">{{ role.count }}</text>
+                </view>
+                <text class="se-role__name">{{ role.name }}</text>
+                <view v-if="role.count" class="se-role__minus" @tap.stop="removeRole(role.id)">−</view>
+              </view>
+            </view>
+          </view>
         </view>
       </block>
+
+      <view v-if="!sessionId && seatChoices.length" class="nt-panel">
+        <text class="nt-label">我坐几号</text>
+        <view class="se-seats">
+          <text
+            v-for="no in seatChoices"
+            :key="no"
+            class="se-seat serif"
+            :class="{ 'se-seat--on': mySeat === no }"
+            hover-class="nt-press-dim"
+            @tap="pickMySeat(no)"
+          >{{ no }}</text>
+        </view>
+      </view>
     </view>
 
     <view class="nt-bar">
@@ -472,5 +580,157 @@ onLoad((options) => {
 
 .se-save {
   flex: 1;
+}
+
+.se-seats {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  justify-items: center;
+  row-gap: 24rpx;
+  margin-top: 20rpx;
+}
+
+.se-seat {
+  width: 84rpx;
+  height: 84rpx;
+  line-height: 78rpx;
+  border-radius: 50%;
+  border: 3rpx solid var(--line-strong);
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 900;
+  color: var(--text-2);
+}
+
+.se-seat--on {
+  background: var(--moon);
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 4rpx 5rpx 0 var(--ink);
+}
+
+.se-total {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.se-total__n {
+  font-size: 56rpx;
+  font-weight: 900;
+  color: var(--gold);
+}
+
+.se-lineup__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.se-group {
+  margin-top: 20rpx;
+}
+
+.se-group__t {
+  font-size: 26rpx;
+  color: var(--text-2);
+  font-weight: 700;
+}
+
+.se-group__n {
+  color: var(--gold);
+}
+
+.se-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 14rpx;
+  margin-right: -16rpx;
+}
+
+.se-role {
+  position: relative;
+  width: 116rpx;
+  margin: 0 16rpx 20rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.se-role__face {
+  position: relative;
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 50%;
+  border: 4rpx solid var(--line-strong);
+  box-sizing: border-box;
+  background: var(--panel-sunk);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.55;
+}
+
+.se-role--on .se-role__face { opacity: 1; box-shadow: 4rpx 5rpx 0 var(--ink); }
+.se-role--wolf.se-role--on .se-role__face { border-color: var(--camp-wolf); }
+.se-role--god.se-role--on .se-role__face { border-color: var(--camp-god); }
+.se-role--villager.se-role--on .se-role__face { border-color: var(--camp-villager); }
+.se-role--third.se-role--on .se-role__face { border-color: var(--camp-third); }
+
+.se-role__img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.se-role__ch {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.se-role__n {
+  position: absolute;
+  right: -10rpx;
+  bottom: -6rpx;
+  min-width: 40rpx;
+  height: 40rpx;
+  line-height: 34rpx;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  border-radius: 20rpx;
+  border: 3rpx solid var(--ink);
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 24rpx;
+  font-weight: 900;
+  text-align: center;
+}
+
+.se-role__name {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.se-role--on .se-role__name { color: var(--text); font-weight: 700; }
+
+.se-role__minus {
+  position: absolute;
+  left: -6rpx;
+  top: -8rpx;
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 38rpx;
+  border-radius: 50%;
+  border: 3rpx solid var(--ink);
+  background: var(--panel-raised);
+  color: var(--text);
+  font-size: 32rpx;
+  font-weight: 900;
+  text-align: center;
+  box-sizing: border-box;
 }
 </style>

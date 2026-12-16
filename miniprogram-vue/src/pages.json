@@ -82,7 +82,8 @@
     {
       "path": "pages/sessions/board",
       "style": {
-        "navigationBarTitleText": "对局笔记"
+        "navigationBarTitleText": "对局笔记",
+        "disableScroll": true
       }
     },
     {

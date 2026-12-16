@@ -1,1813 +1,1431 @@
 <script setup>
-// 对局笔记的主体（合并版）：座位盘 + 票型 + 点座位的面板 + 两步记票。笔记页和法官房间共用，页面直接用这一层。
-// 画面上的判断都在 utils/notes/ 的纯函数里；这里只管当前看哪一天、选中哪个座位，每次点击算出新笔记后 emit('change')。
-// 里面不嵌别的自定义组件（小程序里组件套组件会不渲染）。
-import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
-import { addDay, dayOf } from '../utils/notes/model.js'
-import {
-  addTargetTag, dayNotes, daySummary, markPanel, seatCards, setGuess, setJudgment, setSayText,
-  toggleClaim, toggleOut, togglePeace, toggleSheriff, toggleTag, wolfPit,
-} from '../utils/notes/board.js'
-import { electionSection, entryView, finishEntry, pickTarget, restAbstain, startEntry, toggleVoter, voteView } from '../utils/notes/votes.js'
-import { applyDockChip, speechDock } from '../utils/notes/speech.js'
+// 对局笔记圆桌版：座位围成一圈，一天里的 警长 / 昨夜 / 发言 / 投票 / 盘狼 都在这张桌上记。
+// 面杀页（pages/sessions/board.vue）和法官房间的笔记面板共用。判断全在 utils/notes/table.js（点一下之后笔记和画面变成什么）、
+// table-layout.js（座位放哪）、recap.js（全部记录）的纯函数里，这里只画、只把点击交过去。
+// 组件撑满父元素给的高度、自己不滚；座位位置按量出来的桌面大小（px）算，连线是旋转的 view。
+import { computed, getCurrentInstance, nextTick, onMounted, ref, watch } from 'vue'
+import { act, initialUi, onLiveChange, restoreMarks, tableView } from '../utils/notes/table.js'
+import { handAngle, lineBox, tableLayout } from '../utils/notes/table-layout.js'
+import { recapByDay, recapBySeat } from '../utils/notes/recap.js'
 
 const props = defineProps({
   note: { type: Object, required: true },
-  // 画面状态：我是几号、谁在发言、各座位的昵称和头像（法官房间里才有）
+  // 法官房间里：公开信息自动记、不能手改，跟着房间走到哪一步
+  room: { type: Boolean, default: false },
+  // 房间现在在哪一步（utils/notes/speech.js 的 roomStage），面杀时为 null
+  live: { type: Object, default: null },
   me: { type: Number, default: 0 },
-  speaking: { type: Number, default: 0 },
   names: { type: Object, default: () => ({}) },
   avatars: { type: Object, default: () => ({}) },
-  // 法官房间里：出局、警长、票型是自动记的，不能手改；天数跟着房间走（today 是房间现在第几天）
-  room: { type: Boolean, default: false },
-  today: { type: Number, default: 0 },
+  // 板子里角色的缩略图 { 角色名: 地址 }（utils/notes/board.js 的 roleIcons），没有的写一个字
+  icons: { type: Object, default: () => ({}) },
+  // 板子里的特殊角色（list.js 的 boardFacts），早先建的笔记没记时用
+  specials: { type: Array, default: () => [] },
+  // 板子的背景图（没有就用封面），虚化后铺在桌子后面；没有就是夜色
+  backdrop: { type: String, default: '' },
 })
-// reveal：点开的座位被面板挡住了，请外面把内容往上滚这么多像素；settle：面板收起了，可以滚回原来的位置
-const emit = defineEmits(['change', 'reveal', 'settle'])
-const instance = getCurrentInstance()
+const emit = defineEmits(['change'])
 
-const tab = ref('seats')
-const day = ref(props.today || props.note.days || 1)
-const selected = ref(0)
-// 点了「站边 / 踩人 / 认好人 / 报金水 / 报查杀」，正在选号码（可以连着点几个，点「好了」收起）
-const pending = ref('')
-// 正在记票（两步）
-const entry = ref(null)
-// 正在写字：{ kind: 'say' | 'judgment', value }
-const editing = ref(null)
-
-watch(() => props.note.days, (days) => {
-  if (day.value > days) day.value = days
-})
-// 房间进到新的一天，笔记跟着翻到那一天
-watch(() => props.today, (today) => {
-  if (today) day.value = Math.min(today, props.note.days || today)
-})
-
-const days = computed(() => Array.from({ length: props.note.days || 1 }, (_, index) => index + 1))
-// 那一排滚到「当前这一天的前一格」：当前这一天和它前后各一格都看得见
-const activeTab = computed(() => `nb-tab-${Math.max(1, day.value - 1)}`)
-const cards = computed(() => seatCards(props.note, day.value, {
-  selected: selected.value, speaking: props.speaking, me: props.me, names: props.names, avatars: props.avatars,
+const ctx = computed(() => ({
+  room: props.room, live: props.live, me: props.me, names: props.names, avatars: props.avatars, icons: props.icons, specials: props.specials,
 }))
-const pit = computed(() => wolfPit(props.note))
-// 座位盘下面：这一天每个人记了什么（写的那句话完整显示）
-const notesToday = computed(() => dayNotes(props.note, day.value))
-const judgment = computed(() => dayOf(props.note, day.value).judgment)
-const summary = computed(() => daySummary(props.note, day.value, { room: props.room }))
-const panel = computed(() => (selected.value ? markPanel(props.note, selected.value, day.value, pending.value, { room: props.room }) : null))
-// 发言快捷条：只在房间里、有人发言、没开座位面板时有；记到房间当天
-const dockDay = computed(() => props.today || day.value)
-const dock = computed(() => (props.room && tab.value === 'seats' && !selected.value ? speechDock(props.note, dockDay.value, props.speaking) : null))
-// 快捷条上「+ 写一句」单独放在标题那一行的右边，其余的排在下面
-const dockWrite = computed(() => dock.value?.chips.find((chip) => chip.kind === 'text') || null)
-const dockChips = computed(() => (dock.value ? dock.value.chips.filter((chip) => chip.kind !== 'text') : []))
-const voteDays = computed(() => days.value.map((item) => voteView(props.note, item, { avatars: props.avatars })))
-// 警长竞选整局一块，不分天
-const election = computed(() => electionSection(props.note, { avatars: props.avatars }))
-const entryScreen = computed(() => (entry.value ? entryView(props.note, entry.value) : null))
+// 点得快的时候父组件还没把新笔记传回来，先用自己手上最新的一份
+const current = ref(props.note)
+watch(() => props.note, (value) => { current.value = value })
+const ui = ref(initialUi(props.note, ctx.value))
 
-function update(next) {
-  emit('change', next)
-}
-
-// 点开一个座位后量一下：它要是被面板挡住了，告诉外面往上滚多少，让这一排停在面板上方
-function revealSelected() {
-  nextTick(() => {
-    setTimeout(() => {
-      if (!selected.value) return
-      const query = uni.createSelectorQuery().in(instance.proxy)
-      query.select(`#nb-seat-${selected.value}`).boundingClientRect()
-      query.select('.nb-panel').boundingClientRect()
-      query.exec((rects) => {
-        const [seat, sheet] = rects || []
-        if (!seat || !sheet) return
-        const delta = seat.bottom + 10 - sheet.top
-        if (delta > 0) emit('reveal', Math.ceil(delta))
-      })
-    }, 80)
-  })
-}
-watch(selected, (no) => {
-  if (no) revealSelected()
-  else emit('settle')
+// 房间走了一步：画面跟过去（自己在忙时不动，底下出现「回到 N 号」）
+let lastLive = props.live
+watch(() => props.live && props.live.key, () => {
+  ui.value = onLiveChange(current.value, ui.value, lastLive, props.live)
+  if (props.live) lastLive = props.live
 })
 
-function pickDay(value) {
-  day.value = value
-  pending.value = ''
-  editing.value = null
+// 撤销：面杀退回上一份；房间里只退回自己标的，公开信息不动
+const history = ref([])
+let editing = false
+function remember(entry) {
+  history.value = [...history.value.slice(-49), entry]
+}
+function undo() {
+  const list = history.value.slice()
+  const prev = list.pop()
+  if (!prev) return
+  history.value = list
+  editing = false
+  const note = props.room ? restoreMarks(current.value, prev.note) : prev.note
+  ui.value = { ...prev.ui, over: '', panel: '' }
+  current.value = note
+  emit('change', note)
 }
 
-function nextDay() {
-  const next = addDay(props.note)
-  update(next)
-  day.value = next.days
-  selected.value = 0
-  pending.value = ''
-}
-
-function switchTab(value) {
-  tab.value = value
-  selected.value = 0
-  pending.value = ''
-  editing.value = null
-}
-
-function tapSeat(no) {
-  // 选号码时点一个记一个、再点取消，不收起：一次发言踩了好几个人也能接着点
-  if (pending.value && selected.value) {
-    update(addTargetTag(props.note, day.value, selected.value, pending.value, no))
+function tap(a, v = '') {
+  if (a === 'undo') {
+    undo()
     return
   }
-  editing.value = null
-  selected.value = selected.value === no ? 0 : no
-}
-
-function closePanel() {
-  selected.value = 0
-  pending.value = ''
-  editing.value = null
-}
-
-function tapAction(action) {
-  const no = selected.value
-  if (action.kind === 'idle') {
-    update(toggleTag(props.note, day.value, no, '划水'))
-  } else if (action.kind === 'text') {
-    editing.value = { kind: 'say', value: panel.value.text }
-  } else {
-    pending.value = pending.value === action.kind ? '' : action.kind
+  const before = { note: current.value, ui: ui.value }
+  const result = act(current.value, ui.value, a, v, ctx.value)
+  if (a === 'write' || a === 'memo') {
+    remember(before)
+    editing = true
+  } else if (a === 'cancel') {
+    if (editing) history.value = history.value.slice(0, -1)
+  } else if (result.changed && a !== 'input' && a !== 'save') {
+    remember(before)
+  }
+  if (a === 'save' || a === 'cancel') editing = false
+  ui.value = result.ui
+  if (result.changed) {
+    current.value = result.note
+    emit('change', result.note)
   }
 }
-
-function tapStatus(item) {
-  const no = selected.value
-  update(item.kind === 'sheriff' ? toggleSheriff(props.note, no) : toggleOut(props.note, no, item.kind, day.value))
+function onTap(event) {
+  const data = event?.currentTarget?.dataset || {}
+  if (data.a) tap(data.a, data.v === undefined || data.v === null ? '' : String(data.v))
+}
+function onInput(event) {
+  tap('input', event?.detail?.value || '')
 }
 
-function onEditInput(event) {
-  editing.value = { ...editing.value, value: event.detail?.value || '' }
+// 量桌面
+const instance = getCurrentInstance()
+const box = ref(null)
+function measure(retry = 0) {
+  uni.createSelectorQuery().in(instance.proxy).select('.nb-table').boundingClientRect((rect) => {
+    if (rect && rect.width > 0 && rect.height > 0) box.value = { W: rect.width, H: rect.height }
+    else if (retry < 10) setTimeout(() => measure(retry + 1), 60)
+  }).exec()
 }
+onMounted(() => nextTick(() => measure()))
+defineExpose({ measure })
 
-function saveEdit() {
-  if (!editing.value) return
-  if (editing.value.kind === 'say') update(setSayText(props.note, day.value, selected.value, editing.value.value))
-  else update(setJudgment(props.note, day.value, editing.value.value))
-  editing.value = null
-}
+const view = computed(() => tableView(current.value, ui.value, ctx.value))
+// 面板中间是成列的记录（发言、票型）或者正在写字：从上往下铺满；否则放在正中
+const fill = computed(() => {
+  const t = view.value.tray
+  return !!t.text || !!(t.list && t.list.some((item) => item.kind === 'row' || item.kind === 'bar'))
+})
+// 中间只有一两句提示、没有别的按钮：提示放进一块虚线框，就是之后记录出现的地方
+const hollow = computed(() => {
+  const t = view.value.tray
+  return !fill.value && !t.chips.length && !t.brushes && !t.tools && !t.quote && !t.memo && !t.banner
+})
+const layout = computed(() => (box.value ? tableLayout(box.value.W, box.value.H, current.value.playerCount, { room: props.room }) : null))
+const px = (value) => `${value}px`
 
-function editJudgment() {
-  selected.value = 0
-  pending.value = ''
-  editing.value = { kind: 'judgment', value: judgment.value }
-}
-
-function tapDock(chip) {
-  const next = applyDockChip(props.note, dockDay.value, props.speaking, chip)
-  if (next) {
-    update(next)
-    return
+const feltStyle = computed(() => {
+  const L = layout.value
+  return L ? { left: px(L.cx - L.rx), top: px(L.cy - L.ry), width: px(L.rx * 2), height: px(L.ry * 2) } : {}
+})
+const moonStyle = computed(() => {
+  const L = layout.value
+  return L ? { left: px(L.cx - L.moon / 2), top: px(L.cy - L.moon / 2), width: px(L.moon), height: px(L.moon) } : {}
+})
+const moonBigStyle = computed(() => {
+  const L = layout.value
+  return L && view.value.moon.compact ? { fontSize: px(Math.min(20, Math.round(L.moon * 0.152))) } : {}
+})
+const seats = computed(() => {
+  const L = layout.value
+  if (!L) return []
+  const size = L.seat
+  return view.value.seats.map((seat) => ({
+    ...seat,
+    // 用左上角定位、不用 transform：座位不自成一层，角标才能压在隔壁座位的昵称上面
+    style: { left: px(L.seats[seat.no][0] - size / 2), top: px(L.seats[seat.no][1] - size / 2) },
+    discStyle: { width: px(size), height: px(size) },
+    numStyle: props.room ? {} : { fontSize: px(Math.round(size * 0.41)) },
+  }))
+})
+const lines = computed(() => {
+  const L = layout.value
+  if (!L) return []
+  return view.value.lines
+    .map((line, index) => {
+      const at = lineBox(L, line.from, line.to, line.thin)
+      if (!at) return null
+      return {
+        key: `${line.from}-${line.to}-${index}`,
+        tone: line.tone,
+        fresh: line.fresh,
+        thin: line.thin,
+        style: { left: px(at.left), top: px(at.top), width: px(at.width), transform: `rotate(${(at.angle * 180) / Math.PI}deg)` },
+      }
+    })
+    .filter(Boolean)
+})
+const handStyle = computed(() => {
+  const L = layout.value
+  const no = view.value.hand
+  if (!L || !no) return null
+  const reach = L.moon / 2 + 15
+  return {
+    left: px(L.cx - 9),
+    top: px(L.cy - reach),
+    transformOrigin: `9px ${reach}px`,
+    transform: `rotate(${(handAngle(L, no) * 180) / Math.PI}deg)`,
   }
-  // 要再点座位或打字的：打开发言人的面板接着做
-  day.value = dockDay.value
-  selected.value = props.speaking
-  pending.value = ['stand', 'step', 'vouch'].includes(chip.kind) ? chip.kind : ''
-  editing.value = chip.kind === 'text' ? { kind: 'say', value: markPanel(props.note, props.speaking, dockDay.value).text } : null
-}
+})
 
-// kind：'sheriff' 记警长竞选的票，不传是放逐票
-function openEntry(value, kind) {
-  entry.value = startEntry(props.note, value, kind)
-}
-
-function finish() {
-  update(finishEntry(props.note, entry.value))
-  day.value = entry.value.day
-  entry.value = null
-}
+const recap = computed(() => {
+  if (ui.value.over !== 'full') return []
+  return ui.value.by === 'seat' ? recapBySeat(current.value) : recapByDay(current.value, { room: props.room })
+})
 </script>
 
 <template>
-  <view class="nb">
-    <!-- 记票（两步）：盖住下面的内容 -->
-    <view v-if="entryScreen" class="nb-entry">
-      <view class="nb-entry__head">
-        <text class="nb-h">{{ entryScreen.title }}</text>
-        <text class="nb-link" @tap="entry = null">取消</text>
+  <view class="nb" :class="{ 'nb--room': room }">
+    <view class="nb-segs">
+      <view class="nb-day nt-press-dim" data-a="days" @tap="onTap">
+        <text>{{ view.dayLabel }}</text>
+        <view class="nb-day__caret" />
       </view>
-
-      <view class="nb-step">
-        <text class="nb-step__no serif">1</text>
-        <text class="nb-step__text">先点被投的人</text>
-      </view>
-      <view class="nb-picks">
+      <view class="nb-seg">
         <view
-          v-for="item in entryScreen.targets"
-          :key="item.no"
-          class="nb-pick"
-          :class="{ 'nb-pick--gold': item.on, 'nb-pick--done': item.done && !item.on }"
-          @tap="entry = pickTarget(entry, item.no)"
-        >
-          <text class="nb-pick__no">{{ item.no }}</text>
-        </view>
-      </view>
-
-      <view class="nb-step">
-        <text class="nb-step__no serif">2</text>
-        <text class="nb-step__text">{{ entryScreen.step2 }}</text>
-        <text class="nb-step__count">{{ entryScreen.pickedText }}</text>
-      </view>
-      <view class="nb-picks">
-        <view
-          v-for="item in entryScreen.voters"
-          :key="item.no"
-          class="nb-pick nb-pick--tall"
-          :class="{ 'nb-pick--on': item.on, 'nb-pick--used': item.used }"
-          @tap="entry = toggleVoter(entry, item.no)"
-        >
-          <text class="nb-pick__no">{{ item.no }}</text>
-          <text class="nb-pick__label">{{ item.label }}</text>
-        </view>
-      </view>
-
-      <view class="nb-card">
-        <text class="nb-card__title serif">已经记下</text>
-        <text v-if="!entryScreen.lines.length" class="nb-muted">还没有，先点被投的人，再点投他的人。</text>
-        <view v-for="line in entryScreen.lines" :key="line.target" class="nb-line">
-          <text class="nb-line__text"><text class="nb-line__title">{{ line.title }}</text>　{{ line.votersText }}</text>
-          <text class="nb-muted">{{ line.countText }}</text>
-        </view>
-        <view v-if="entryScreen.remainingText" class="nb-line nb-line--rest">
-          <text class="nb-muted">{{ entryScreen.remainingText }}</text>
-          <text v-if="entryScreen.canAbstain" class="nb-chip" @tap="entry = restAbstain(note, entry)">其余算弃票</text>
-        </view>
-        <text class="nb-muted">{{ entryScreen.hint }}</text>
-      </view>
-
-      <view class="nb-entry__foot">
-        <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-btn--block" @tap="finish">记完，写进票型</view>
+          v-for="stage in view.stages"
+          :key="stage.k"
+          class="nb-seg__item"
+          :class="{ 'nb-seg__item--on': stage.on }"
+          data-a="stage"
+          :data-v="stage.k"
+          @tap="onTap"
+        >{{ stage.label }}</view>
       </view>
     </view>
 
-    <block v-else>
-      <view class="nb-top">
-        <scroll-view class="nb-days" scroll-x enable-flex :show-scrollbar="false" scroll-with-animation :scroll-into-view="activeTab">
-          <view class="nb-days__inner">
-            <text
-              v-for="item in days"
-              :id="`nb-tab-${item}`"
-              :key="item"
-              class="nb-chip"
-              :class="{ 'nb-chip--on': item === day }"
-              @tap="pickDay(item)"
-            >第 {{ item }} 天</text>
-            <text v-if="!room" class="nb-chip nb-chip--dashed" @tap="nextDay">+ 下一天</text>
-          </view>
-        </scroll-view>
-        <view class="nb-seg">
-          <text class="nb-seg__item" :class="{ 'nb-seg__item--on': tab === 'seats' }" @tap="switchTab('seats')">座位</text>
-          <text class="nb-seg__item" :class="{ 'nb-seg__item--on': tab === 'votes' }" @tap="switchTab('votes')">票型</text>
-        </view>
+    <view class="nb-table">
+      <view v-if="backdrop" class="nb-bg">
+        <image class="nb-bg__img" :src="backdrop" mode="aspectFill" />
+        <view class="nb-bg__veil" />
       </view>
-
-      <!-- 座位盘 -->
-      <block v-if="tab === 'seats'">
-        <!-- 这一天顶上一行：昨夜谁出局、警长是谁。面杀时旁边可以点「平安夜」 -->
-        <view v-if="summary.text" class="nb-sum">
-          <text class="nb-sum__text" :class="{ 'nb-sum__text--todo': summary.nightMissing }">{{ summary.text }}</text>
-          <text v-if="summary.canPeace" class="nb-chip nb-sum__peace" :class="{ 'nb-chip--on': summary.peace }" @tap="update(togglePeace(note, day))">平安夜</text>
+      <block v-if="layout">
+        <view class="nb-felt" :class="{ 'nb-felt--glass': backdrop }" :style="feltStyle" />
+        <view
+          v-for="line in lines"
+          :key="line.key"
+          class="nb-ln"
+          :class="['nb-c--' + line.tone, line.thin ? 'nb-ln--thin' : '']"
+          :style="line.style"
+        >
+          <view class="nb-ln__bar" :class="{ 'nb-ln__bar--new': line.fresh }" />
         </view>
-
-        <view class="nb-grid">
-          <view
-            v-for="card in cards"
-            :id="`nb-seat-${card.no}`"
-            :key="card.no"
-            class="nb-seat"
-            :class="[`nb-seat--${card.tone}`, {
-              'nb-seat--named': room,
-              'nb-seat--blank': card.blank,
-              'nb-seat--gone': card.gone,
-              'nb-seat--ring': card.selected || (card.speaking && !selected),
-            }]"
-            @tap="tapSeat(card.no)"
-          >
-            <!-- 角上的徽标：警长、我 -->
-            <view v-if="card.sheriff || card.me" class="nb-seat__flags">
-              <text v-if="card.sheriff" class="nb-flag nb-flag--sheriff">警</text>
-              <text v-if="card.me" class="nb-flag nb-flag--me">我</text>
-            </view>
-            <view class="nb-seat__head">
-              <view class="nb-seat__who">
-                <text class="nb-seat__no serif">{{ card.no }}</text>
-                <image v-if="card.avatar" class="nb-seat__avatar" :src="card.avatar" mode="aspectFill" />
-              </view>
-              <text v-if="card.guessShort" class="nb-seat__guess" :class="`nb-pill--${card.tone}`">{{ card.guessShort }}</text>
-            </view>
-            <text v-if="room" class="nb-seat__name">{{ card.name }}</text>
-            <block v-if="!card.blank">
-              <text class="nb-seat__claim" :class="{ 'nb-seat__claim--standoff': card.standoff }">{{ card.claim }}</text>
-              <text v-if="card.gone" class="nb-seat__out">{{ card.out }}</text>
-              <view v-else class="nb-seat__marks">
-                <text v-for="mark in card.marks" :key="mark.text" class="nb-mark" :class="`nb-mark--${mark.tone}`">{{ mark.text }}</text>
-              </view>
+        <view v-if="handStyle" class="nb-hand" :style="handStyle" />
+        <view class="nb-moon" :style="moonStyle" data-a="moon" @tap="onTap">
+          <text class="nb-moon__big" :class="{ 'nb-moon__big--s': view.moon.compact }" :style="moonBigStyle">{{ view.moon.big }}</text>
+          <text v-if="view.moon.small" class="nb-moon__small">{{ view.moon.small }}</text>
+        </view>
+        <view
+          v-for="seat in seats"
+          :key="seat.no"
+          class="nb-seat"
+          :class="[seat.guess ? 'nb-seat--' + seat.guess : '', seat.gone ? 'nb-seat--gone' : '', seat.sel ? 'nb-seat--sel' : '', seat.target ? 'nb-seat--tgt' : '', seat.tally.length ? 'nb-seat--tal' : '']"
+          :style="seat.style"
+          data-a="seat"
+          :data-v="seat.no"
+          @tap="onTap"
+        >
+          <view class="nb-seat__d" :style="seat.discStyle">
+            <block v-if="room">
+              <image v-if="seat.avatar" class="nb-seat__ava" :src="seat.avatar" mode="aspectFill" />
+              <text v-else class="nb-seat__ini">{{ seat.initial }}</text>
+              <text class="nb-seat__pill">{{ seat.no }}<text v-if="seat.special" class="nb-seat__pg">{{ seat.guessShort }}</text></text>
+            </block>
+            <block v-else>
+              <text class="nb-seat__n" :style="seat.numStyle">{{ seat.no }}</text>
+              <text v-if="seat.guessShort" class="nb-seat__g">{{ seat.guessShort }}</text>
             </block>
           </view>
-        </view>
-
-        <!-- 房间里有人发言时的快捷条：紧跟座位盘，发言时不用往下翻 -->
-        <view v-if="dock" class="nb-dock">
-          <view class="nb-dock__head">
-            <text class="nb-dock__title serif">{{ dock.title }}</text>
-            <text v-if="dockWrite" class="nb-chip nb-chip--dashed" @tap="tapDock(dockWrite)">{{ dock.record && dock.record.text ? '改那句话' : dockWrite.label }}</text>
+          <text v-if="seat.sheriff" class="nb-bdg nb-bdg--sh">警</text>
+          <text v-if="seat.mark" class="nb-bdg nb-bdg--v" :class="['nb-c--' + seat.mark.tone, seat.mark.fresh ? 'nb-bdg--new' : '']">{{ seat.mark.text }}</text>
+          <view v-if="seat.tally.length" class="nb-tally">
+            <text v-for="t in seat.tally" :key="t.text" class="nb-tally__i" :class="'nb-c--' + t.tone">{{ t.text }}</text>
           </view>
-          <!-- 记过的标记写在下面的按钮上；这里只放写的那句话 -->
-          <text v-if="dock.record && dock.record.text" class="nb-said-text" @tap="tapDock(dockWrite)">{{ dock.record.text }}</text>
-          <view class="nb-chips">
-            <text
-              v-for="chip in dockChips"
-              :key="chip.label"
-              class="nb-chip"
-              :class="{ 'nb-chip--on': chip.on }"
-              @tap="tapDock(chip)"
-            >{{ chip.label }}</text>
-          </view>
+          <text v-if="seat.gone" class="nb-bdg nb-bdg--x">{{ seat.outShort }}</text>
+          <view v-if="seat.dot && !room" class="nb-dot" />
+          <text v-if="seat.cap" class="nb-cap" :class="'nb-cap--' + seat.capTone">{{ seat.cap }}</text>
         </view>
+      </block>
+      <view class="nb-undo" :class="{ 'nb-undo--off': !history.length }" data-a="undo" @tap="onTap">撤销</view>
+    </view>
 
-        <!-- 这一天每个人记了什么：同一种标记合成一条，写的那句话完整显示；点一行打开他的面板 -->
-        <text v-if="notesToday.length" class="nb-label">第 {{ day }} 天的发言</text>
-        <view v-if="notesToday.length" class="nb-said">
+    <view class="nb-tray">
+      <view class="nb-hd">
+        <text class="nb-hd__t serif">{{ view.tray.title }}</text>
+        <text v-if="view.tray.sub" class="nb-hd__sub">{{ view.tray.sub }}</text>
+        <view
+          v-for="item in view.tray.links"
+          :key="item.a"
+          class="nb-lk"
+          :data-a="item.a"
+          :data-v="item.v"
+          @tap="onTap"
+        >{{ item.label }}</view>
+        <view class="nb-sp" />
+        <view v-if="view.tray.guesses" class="nb-gs">
+          <text v-if="view.tray.guesses.length <= 3" class="nb-gs__em">我看他</text>
           <view
-            v-for="(item, index) in notesToday"
-            :key="item.no"
-            class="nb-said__row"
-            :class="{ 'nb-said__row--on': selected === item.no, 'nb-said__row--first': index === 0 }"
-            @tap="tapSeat(item.no)"
+            v-for="item in view.tray.guesses"
+            :key="item.v"
+            class="nb-g"
+            :class="['nb-c--' + item.tone, item.on ? 'nb-g--on' : '', view.tray.guesses.length > 4 ? 'nb-g--sm' : '']"
+            data-a="guess"
+            :data-v="item.v"
+            @tap="onTap"
           >
-            <text class="nb-said__no serif">{{ item.no }}</text>
-            <view class="nb-said__body">
-              <view v-if="item.tags.length" class="nb-said__tags">
-                <text v-for="tag in item.tags" :key="tag.text" class="nb-mark" :class="`nb-mark--${tag.tone}`">{{ tag.text }}</text>
-              </view>
-              <text v-if="item.text" class="nb-said-text">{{ item.text }}</text>
+            <image v-if="item.icon" class="nb-g__img" :src="item.icon" mode="aspectFill" />
+            <text v-else>{{ item.short }}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 标题和金色按钮之间：有成列的记录或在写字就从上往下铺满，只有一两行字和几个按钮就放在正中，不在中间留一大块空 -->
+      <view class="nb-mid" :class="{ 'nb-mid--slot': hollow }">
+        <view v-if="!fill && !hollow" class="nb-gap" />
+        <textarea
+          v-if="view.tray.text"
+          class="nb-ta"
+          :value="view.tray.text.value"
+          :placeholder="view.tray.text.placeholder"
+          placeholder-class="nb-ta__ph"
+          :maxlength="view.tray.text.max"
+          :fixed="room"
+          :auto-focus="true"
+          :focus="true"
+          :show-confirm-bar="false"
+          :cursor-spacing="120"
+          @input="onInput"
+        />
+
+        <view v-if="view.tray.banner" class="nb-ban">
+          <text>{{ view.tray.banner.text }}</text>
+          <view class="nb-sp" />
+          <view
+            v-for="item in view.tray.banner.links"
+            :key="item.a"
+            class="nb-lk"
+            :data-a="item.a"
+            :data-v="item.v"
+            @tap="onTap"
+          >{{ item.label }}</view>
+        </view>
+
+        <view v-if="view.tray.brushes" class="nb-br" :class="{ 'nb-br--round': view.tray.round }">
+          <view
+            v-for="item in view.tray.brushes"
+            :key="item.v"
+            class="nb-br__item"
+            :class="['nb-c--' + item.tone, item.on ? 'nb-br__item--on' : '']"
+            :data-a="item.a"
+            :data-v="item.v"
+            @tap="onTap"
+          >
+            <image v-if="item.icon" class="nb-br__img" :src="item.icon" mode="aspectFill" />
+            <view v-else class="nb-br__main">
+              <text>{{ item.label }}</text>
             </view>
+            <text v-if="item.small" class="nb-br__small">{{ item.small }}</text>
           </view>
         </view>
 
-        <view class="nb-pit">
-          <text class="nb-pit__label">我的狼坑</text>
-          <text v-for="seat in pit.seats" :key="seat.no" class="nb-pit__seat" :class="{ 'nb-pit__seat--gone': seat.gone }">{{ seat.no }}{{ seat.gone ? ' 已出局' : '' }}</text>
-          <text class="nb-muted">{{ pit.text }}</text>
+        <view v-if="view.tray.quote" class="nb-quote" data-a="write" @tap="onTap">{{ view.tray.quote }}</view>
+
+        <view v-if="view.tray.memo" class="nb-chip nb-chip--memo" :class="{ 'nb-chip--none': view.tray.memo.empty }" data-a="memo" @tap="onTap">{{ view.tray.memo.text }}</view>
+
+        <view v-if="view.tray.empty" class="nb-empty">{{ view.tray.empty }}</view>
+
+        <view v-if="view.tray.list && !fill" class="nb-notes">
+          <block v-for="item in view.tray.list" :key="item.key">
+            <view v-if="item.kind === 'hint'" class="nb-hint">{{ item.text }}</view>
+            <view v-else-if="item.kind === 'kv'" class="nb-kv">{{ item.text }}</view>
+            <view v-else class="nb-empty">{{ item.text }}</view>
+          </block>
         </view>
 
-        <view v-if="editing && editing.kind === 'judgment'" class="nb-judgment">
-          <text class="nb-judgment__label">第 {{ day }} 天我的判断</text>
-          <textarea
-            class="nb-input nb-input--area"
-            :value="editing.value"
-            maxlength="200"
-            placeholder="比如：4、5、9 三张票冲警长，像一个狼坑"
-            placeholder-class="nt-placeholder"
-            auto-focus
-            @input="onEditInput"
-          />
-          <view class="nb-row">
-            <text class="nb-chip" @tap="editing = null">取消</text>
-            <text class="nb-chip nb-chip--on" @tap="saveEdit">记下</text>
+        <scroll-view v-else-if="view.tray.list" class="nb-list" scroll-y :show-scrollbar="false" :enhanced="true">
+          <block v-for="item in view.tray.list" :key="item.key">
+            <view v-if="item.kind === 'row'" class="nb-row" :data-a="item.a" :data-v="item.v" @tap="onTap">
+              <text class="nb-no" :class="item.tone ? 'nb-no--' + item.tone : ''">{{ item.no }}</text>
+              <view class="nb-row__body">
+                <text v-for="word in item.words" :key="word.text" class="nb-w" :class="'nb-w--' + word.tone">{{ word.text }}</text>
+                <text v-if="item.quote" class="nb-said">{{ item.quote }}</text>
+              </view>
+            </view>
+            <view v-else-if="item.kind === 'bar'" class="nb-bar">
+              <text class="nb-no" :class="item.tone ? 'nb-no--' + item.tone : ''">{{ item.no }}</text>
+              <view class="nb-bar__body">
+                <text class="nb-said">{{ item.voters }}</text>
+                <view class="nb-bar__fill" :class="'nb-c--' + item.color" :style="{ width: item.pct + '%' }" />
+              </view>
+              <text class="nb-bar__n">{{ item.count }}</text>
+            </view>
+            <view v-else-if="item.kind === 'hint'" class="nb-hint">{{ item.text }}</view>
+            <view v-else-if="item.kind === 'kv'" class="nb-kv">{{ item.text }}</view>
+            <view v-else class="nb-empty">{{ item.text }}</view>
+          </block>
+        </scroll-view>
+
+        <view v-if="view.tray.tools" class="nb-tools">
+          <view
+            v-for="item in view.tray.chips"
+            :key="item.a + item.v"
+            class="nb-tool"
+            :class="[item.on ? 'nb-tool--on' : '', item.quiet ? 'nb-tool--quiet' : '']"
+            hover-class="nt-press-dim"
+            :data-a="item.a"
+            :data-v="item.v"
+            @tap="onTap"
+          >
+            <image v-if="item.icon" class="nb-tool__img" :src="item.icon" mode="aspectFill" />
+            <text v-else-if="item.char" class="nb-tool__ch">{{ item.char }}</text>
+            <text class="nb-tool__t">{{ item.label }}</text>
           </view>
-        </view>
-        <view v-else class="nb-judgment" @tap="editJudgment">
-          <text class="nb-judgment__label">第 {{ day }} 天我的判断 · 点这里{{ judgment ? '改' : '写' }}</text>
-          <text v-if="judgment" class="nb-judgment__text">{{ judgment }}</text>
-          <text v-else class="nb-muted">这一天打完，你觉得谁是狼、为什么。</text>
         </view>
 
-        <!-- 面板打开时垫高，被挡住的座位能滚上来 -->
-        <view v-if="panel" class="nb-spacer" />
-      </block>
+        <scroll-view v-else-if="view.tray.chips.length" class="nb-aux" scroll-x :show-scrollbar="false" :enhanced="true">
+          <view class="nb-aux__row">
+            <view
+              v-for="item in view.tray.chips"
+              :key="item.a + item.v + item.label"
+              class="nb-chip"
+              :class="[item.on ? 'nb-chip--on' : '', item.quiet ? 'nb-chip--quiet' : '']"
+              hover-class="nt-press-dim"
+              :data-a="item.a"
+              :data-v="item.v"
+              @tap="onTap"
+            >
+              <image v-if="item.icon" class="nb-chip__img" :src="item.icon" mode="aspectFill" />
+              <text v-else-if="item.char" class="nb-chip__ch">{{ item.char }}</text>
+              <text>{{ item.label }}</text>
+            </view>
+          </view>
+        </scroll-view>
 
-      <!-- 票型 -->
-      <block v-else>
-        <view class="nb-legend">
-          <text class="nb-muted">边框颜色 = 你在座位上标的</text>
-          <view class="nb-legend__item"><view class="nb-dot nb-dot--wolf" /><text class="nb-muted">狼</text></view>
-          <view class="nb-legend__item"><view class="nb-dot nb-dot--good" /><text class="nb-muted">好</text></view>
-          <view class="nb-legend__item"><view class="nb-dot nb-dot--god" /><text class="nb-muted">神</text></view>
-        </view>
+        <view v-if="!fill && !hollow" class="nb-gap" />
+      </view>
 
-        <!-- 警长竞选：整局一块放在最上面，不跟着第几天。房间里自动记，面杀点「记票」 -->
-        <view v-for="item in election.items" :key="`e${item.day}`" class="nb-card nb-election">
-          <view class="nb-card__head">
-            <text class="nb-card__title nb-election__title">{{ item.title }}</text>
-            <text v-if="!room" class="nb-link" @tap="openEntry(item.day, 'sheriff')">改</text>
-          </view>
-          <view v-if="item.up.length" class="nb-bar__row">
-            <text class="nb-muted">上警</text>
-            <view class="nb-bar__voters nb-bar__voters--flat">
-              <view
-                v-for="person in item.up"
-                :key="person.no"
-                class="nb-av nb-av--s"
-                :class="[`nb-av--${person.tone}`, { 'nb-av--off': person.off }]"
-              >
-                <image v-if="person.avatar" class="nb-av__img" :src="person.avatar" mode="aspectFill" />
-                <text v-if="person.avatar" class="nb-av__no">{{ person.no }}</text>
-                <text v-else class="nb-av__num">{{ person.no }}</text>
-                <text v-if="person.elected" class="nb-av__badge">警</text>
-              </view>
-            </view>
-          </view>
-          <view v-for="group in item.groups" :key="group.target" class="nb-bar">
-            <view class="nb-bar__row">
-              <view class="nb-av nb-av--m" :class="`nb-av--${group.tone}`">
-                <image v-if="group.avatar" class="nb-av__img" :src="group.avatar" mode="aspectFill" />
-                <text v-if="group.avatar" class="nb-av__no">{{ group.target }}</text>
-                <text v-else class="nb-av__num">{{ group.target }}</text>
-              </view>
-              <view class="nb-bar__track">
-                <view class="nb-bar__fill" :class="{ 'nb-bar__fill--top': group.top }" :style="{ width: `${group.pct}%` }" />
-              </view>
-              <text class="nb-bar__count">{{ group.countText }}</text>
-            </view>
-            <view class="nb-bar__voters">
-              <view v-for="voter in group.voters" :key="voter.no" class="nb-av nb-av--s" :class="`nb-av--${voter.tone}`">
-                <image v-if="voter.avatar" class="nb-av__img" :src="voter.avatar" mode="aspectFill" />
-                <text v-if="voter.avatar" class="nb-av__no">{{ voter.no }}</text>
-                <text v-else class="nb-av__num">{{ voter.no }}</text>
-              </view>
-            </view>
-            <text v-if="group.hint" class="nb-group__hint nb-bar__hint">{{ group.hint }}</text>
-          </view>
-        </view>
-        <view v-if="!room && election.addDay && !election.items.length" class="nb-card nb-card--dashed nb-election">
-          <view class="nb-card__head">
-            <text class="nb-card__title nb-election__title">警长竞选 · 还没记</text>
-            <text class="nb-link" @tap="openEntry(election.addDay, 'sheriff')">记票</text>
-          </view>
-          <text class="nb-muted">点「记票」：先点被投的人，再点投他的人。</text>
-        </view>
-        <text v-else-if="!room && election.addDay" class="nb-chip nb-chip--dashed nb-election__add" @tap="openEntry(election.addDay, 'sheriff')">+ 记第 {{ election.addDay }} 天的警长票</text>
+      <view class="nb-ft">
+        <view
+          v-for="item in view.tray.foot"
+          :key="item.a + item.v"
+          class="nb-btn"
+          :class="[item.gold ? 'nb-btn--go' : 'nb-btn--gh', view.tray.foot.length === 1 ? 'nb-btn--wide' : '']"
+          hover-class="nt-btn--down"
+          :data-a="item.a"
+          :data-v="item.v"
+          @tap="onTap"
+        >{{ item.label }}</view>
+      </view>
+    </view>
 
-        <!-- 放逐投票：一天一张卡 -->
-        <text class="nb-section">放逐投票</text>
-        <view v-for="item in voteDays" :key="item.day" class="nb-day">
-          <view class="nb-card" :class="{ 'nb-card--dashed': !item.recorded }">
-            <view class="nb-card__head">
-              <text class="nb-card__title">{{ item.title }}</text>
-              <text v-if="!room" class="nb-link" @tap="openEntry(item.day)">{{ item.recorded ? '改' : '记票' }}</text>
-            </view>
-            <text v-if="!item.recorded" class="nb-muted">{{ room ? '投票结束后自动填入。' : '点「记票」：先点被投的人，再点投他的人。' }}</text>
-            <view v-for="group in item.groups" :key="group.target" class="nb-bar">
-              <view class="nb-bar__row">
-                <view class="nb-av nb-av--m" :class="`nb-av--${group.tone}`">
-                  <image v-if="group.avatar" class="nb-av__img" :src="group.avatar" mode="aspectFill" />
-                  <text v-if="group.avatar" class="nb-av__no">{{ group.target }}</text>
-                  <text v-else class="nb-av__num">{{ group.target }}</text>
-                </view>
-                <view class="nb-bar__track">
-                  <view class="nb-bar__fill" :class="{ 'nb-bar__fill--top': group.top }" :style="{ width: `${group.pct}%` }" />
-                </view>
-                <text class="nb-bar__count">{{ group.countText }}</text>
-              </view>
-              <view class="nb-bar__voters">
-                <view v-for="voter in group.voters" :key="voter.no" class="nb-av nb-av--s" :class="`nb-av--${voter.tone}`">
-                  <image v-if="voter.avatar" class="nb-av__img" :src="voter.avatar" mode="aspectFill" />
-                  <text v-if="voter.avatar" class="nb-av__no">{{ voter.no }}</text>
-                  <text v-else class="nb-av__num">{{ voter.no }}</text>
-                </view>
-              </view>
-              <text v-if="group.hint" class="nb-group__hint nb-bar__hint">{{ group.hint }}</text>
-            </view>
-            <view v-if="item.abstain.length" class="nb-bar__row nb-bar__row--abstain">
-              <text class="nb-muted">弃票</text>
-              <view class="nb-bar__voters nb-bar__voters--flat">
-                <view v-for="voter in item.abstain" :key="voter.no" class="nb-av nb-av--s" :class="`nb-av--${voter.tone}`">
-                  <image v-if="voter.avatar" class="nb-av__img" :src="voter.avatar" mode="aspectFill" />
-                  <text v-if="voter.avatar" class="nb-av__no">{{ voter.no }}</text>
-                  <text v-else class="nb-av__num">{{ voter.no }}</text>
-                </view>
-              </view>
-            </view>
-          </view>
-          <view v-if="item.judgment" class="nb-quote">
-            <text class="nb-judgment__label">我的判断</text>
-            <text class="nb-judgment__text">{{ item.judgment }}</text>
-          </view>
-        </view>
-      </block>
+    <block v-if="ui.over === 'days'">
+      <view class="nb-veil nb-veil--clear" data-a="close" @tap="onTap" />
+      <view class="nb-menu nt-anim-pop">
+        <view
+          v-for="item in view.days"
+          :key="item.d"
+          class="nb-menu__item"
+          :class="{ 'nb-menu__item--on': item.on }"
+          hover-class="nt-press-dim"
+          data-a="goday"
+          :data-v="item.d"
+          @tap="onTap"
+        >{{ item.label }}</view>
+        <view v-if="view.canAddDay" class="nb-menu__item" hover-class="nt-press-dim" data-a="newday" @tap="onTap">进第 {{ view.nextDay }} 天</view>
+      </view>
     </block>
 
-    <!-- 点座位的面板：点了马上生效 -->
-    <view v-if="panel && !entryScreen" class="nb-panel">
-      <!-- 点了站边 / 踩人 / 认好人 / 报金水 / 报查杀：直接在面板里选号码，可以连着点几个，点「好了」收起 -->
-      <block v-if="panel.picker">
-        <view class="nb-panel__head">
-          <text class="nb-panel__no serif">{{ panel.picker.title }}</text>
-          <text class="nb-panel__hint nb-panel__hint--live">{{ panel.picker.hint }}</text>
-        </view>
-        <view class="nb-targets">
-          <view
-            v-for="seat in panel.picker.seats"
-            :key="seat.no"
-            class="nb-av nb-av--pick"
-            :class="[`nb-av--${seat.tone}`, { 'nb-av--off': seat.gone, 'nb-av--picked': seat.on }]"
-            @tap="tapSeat(seat.no)"
-          >
-            <image v-if="avatars[seat.no]" class="nb-av__img" :src="avatars[seat.no]" mode="aspectFill" />
-            <text v-if="avatars[seat.no]" class="nb-av__no">{{ seat.no }}</text>
-            <text v-else class="nb-av__num">{{ seat.no }}</text>
+    <block v-if="ui.over === 'full'">
+      <view class="nb-veil" data-a="close" @tap="onTap" />
+      <view class="nb-full nt-anim-rise">
+        <view class="nb-full__hd">
+          <view class="nb-two">
+            <view class="nb-two__item" :class="{ 'nb-two__item--on': ui.by !== 'seat' }" data-a="by" data-v="day" @tap="onTap">按天</view>
+            <view class="nb-two__item" :class="{ 'nb-two__item--on': ui.by === 'seat' }" data-a="by" data-v="seat" @tap="onTap">按人</view>
           </view>
+          <view class="nb-sp" />
+          <view class="nb-lk" data-a="close" @tap="onTap">收起</view>
         </view>
-        <text class="nb-status__item nb-status__item--close" @tap="pending = ''">好了</text>
-      </block>
-      <block v-else>
-      <view class="nb-panel__head">
-        <view class="nb-panel__title">
-          <text class="nb-panel__no serif">{{ panel.title }}</text>
-          <text class="nb-muted">{{ names[panel.no] || '' }}</text>
-        </view>
-        <text class="nb-panel__hint">点了马上生效，不用保存</text>
+        <scroll-view class="nb-full__list" scroll-y :show-scrollbar="false" :enhanced="true">
+          <block v-if="ui.by !== 'seat'">
+            <view v-for="day in recap" :key="day.day" class="nb-rd">
+              <view class="nb-rd__hd">
+                <text class="nb-rd__t serif">{{ day.title }}</text>
+                <text v-if="day.sheriff" class="nb-rd__badge">★ {{ day.sheriff }}</text>
+              </view>
+              <view class="nb-sec nb-sec--first">
+                <text class="nb-sec__k">昨夜</text>
+                <view class="nb-sec__v"><text :class="day.night.muted ? 'nb-sec__muted' : 'nb-sec__b'">{{ day.night.text }}</text></view>
+              </view>
+              <view v-if="day.election" class="nb-sec">
+                <text class="nb-sec__k">警长</text>
+                <view class="nb-sec__v">
+                  <text class="nb-sec__b">{{ day.election.title }}</text>
+                  <text v-if="day.election.up" class="nb-sec__sub">{{ day.election.up }}</text>
+                  <view v-for="bar in day.election.bars" :key="'e' + bar.no" class="nb-vb">
+                    <text class="nb-no nb-no--sm">{{ bar.no }}</text>
+                    <view class="nb-vb__body">
+                      <text class="nb-vb__who">{{ bar.voters }}</text>
+                      <view class="nb-vb__track"><view class="nb-vb__fill" :class="{ 'nb-vb__fill--lead': bar.lead }" :style="{ width: bar.pct + '%' }" /></view>
+                    </view>
+                    <text class="nb-vb__n" :class="{ 'nb-vb__n--lead': bar.lead }">{{ bar.count }}</text>
+                  </view>
+                </view>
+              </view>
+              <view v-if="day.speeches.length" class="nb-sec">
+                <text class="nb-sec__k">发言</text>
+                <view class="nb-sec__v">
+                  <view v-for="row in day.speeches" :key="'s' + row.no" class="nb-say">
+                    <text class="nb-no nb-no--sm" :class="row.tone ? 'nb-no--' + row.tone : ''">{{ row.no }}</text>
+                    <view class="nb-say__body">
+                      <text v-for="word in row.words" :key="word.text" class="nb-w" :class="'nb-w--' + word.tone">{{ word.text }}</text>
+                      <text v-if="row.quote" class="nb-said">{{ row.quote }}</text>
+                    </view>
+                  </view>
+                </view>
+              </view>
+              <view v-if="day.outs" class="nb-sec">
+                <text class="nb-sec__k">出局</text>
+                <view class="nb-sec__v"><text class="nb-sec__b">{{ day.outs }}</text></view>
+              </view>
+              <view v-if="day.vote" class="nb-sec">
+                <text class="nb-sec__k">放逐</text>
+                <view class="nb-sec__v">
+                  <text class="nb-sec__b">{{ day.vote.title }}</text>
+                  <view v-for="bar in day.vote.bars" :key="'v' + bar.no" class="nb-vb">
+                    <text class="nb-no nb-no--sm">{{ bar.no }}</text>
+                    <view class="nb-vb__body">
+                      <text class="nb-vb__who">{{ bar.voters }}</text>
+                      <view class="nb-vb__track"><view class="nb-vb__fill" :class="{ 'nb-vb__fill--lead': bar.lead }" :style="{ width: bar.pct + '%' }" /></view>
+                    </view>
+                    <text class="nb-vb__n" :class="{ 'nb-vb__n--lead': bar.lead }">{{ bar.count }}</text>
+                  </view>
+                  <text v-if="day.vote.abstain" class="nb-sec__sub">{{ day.vote.abstain }}</text>
+                </view>
+              </view>
+              <view v-if="day.judgment" class="nb-sec">
+                <text class="nb-sec__k">判断</text>
+                <view class="nb-sec__v"><text class="nb-sec__note">{{ day.judgment }}</text></view>
+              </view>
+            </view>
+          </block>
+          <block v-else>
+            <view v-for="row in recap" :key="row.no" class="nb-ps" :class="{ 'nb-ps--gone': row.gone }">
+              <text class="nb-no" :class="row.tone ? 'nb-no--' + row.tone : ''">{{ row.no }}</text>
+              <view class="nb-ps__body">
+                <view v-if="row.claim || row.out || row.sheriff" class="nb-ps__tags">
+                  <text v-if="row.sheriff" class="nb-tag nb-tag--badge">★ 警长</text>
+                  <text v-if="row.claim" class="nb-tag nb-tag--gold">{{ row.claim }}</text>
+                  <text v-if="row.out" class="nb-tag nb-tag--out">{{ row.out }}</text>
+                </view>
+                <view v-for="(line, i) in row.lines" :key="i" class="nb-ps__line">
+                  <text v-if="line.day" class="nb-ps__day">{{ line.day }}</text>
+                  <text v-if="line.up" class="nb-ps__up">{{ line.up }}</text>
+                  <text v-for="word in line.words" :key="word.text" class="nb-w" :class="'nb-w--' + word.tone">{{ word.text }}</text>
+                  <text v-if="line.quote" class="nb-said">{{ line.quote }}</text>
+                  <text v-if="line.vote" class="nb-ps__vote">{{ line.vote }}</text>
+                </view>
+                <view v-if="row.heard.length" class="nb-ps__heard">
+                  <text v-for="h in row.heard" :key="h.k" class="nb-ps__h">{{ h.k }} <text class="nb-ps__hv">{{ h.v }}</text></text>
+                </view>
+                <text v-if="row.empty" class="nb-sec__muted">还没有记录</text>
+              </view>
+            </view>
+          </block>
+        </scroll-view>
       </view>
-
-      <text class="nb-label">我猜他是</text>
-      <view class="nb-guesses">
-        <text
-          v-for="item in panel.guesses"
-          :key="item.label"
-          class="nb-guess"
-          :class="[item.value ? `nb-guess--${item.value}` : 'nb-guess--clear', { 'nb-guess--on': item.on }]"
-          @tap="update(setGuess(note, panel.no, item.value))"
-        >{{ item.label }}</text>
-      </view>
-
-      <text class="nb-label">他说自己是</text>
-      <view class="nb-chips">
-        <text
-          v-for="item in panel.claims"
-          :key="item.value"
-          class="nb-chip"
-          :class="{ 'nb-chip--on': item.on }"
-          @tap="update(toggleClaim(note, panel.no, item.value))"
-        >{{ item.value }}</text>
-      </view>
-
-      <text class="nb-label">{{ panel.dayLabel }}</text>
-      <view class="nb-chips">
-        <!-- 记过的直接写在按钮上（「踩 3、8」），点它去选号码那一排里加减 -->
-        <text
-          v-for="item in panel.actions"
-          :key="item.kind"
-          class="nb-chip"
-          :class="{ 'nb-chip--on': item.picked, 'nb-chip--dashed': item.kind === 'text' }"
-          @tap="tapAction(item)"
-        >{{ item.kind === 'text' && panel.text ? '改那句话' : item.label }}</text>
-      </view>
-      <view v-if="editing && editing.kind === 'say'" class="nb-row">
-        <input
-          class="nb-input"
-          :value="editing.value"
-          maxlength="60"
-          placeholder="一句话记下他说了什么"
-          placeholder-class="nt-placeholder"
-          focus
-          confirm-type="done"
-          @input="onEditInput"
-          @confirm="saveEdit"
-        />
-        <text class="nb-chip nb-chip--on" @tap="saveEdit">记下</text>
-      </view>
-      <text v-else-if="panel.text" class="nb-said-text nb-said-text--panel" @tap="tapAction({ kind: 'text' })">{{ panel.text }}</text>
-
-      <text v-if="panel.status.length" class="nb-label">出局 / 警长</text>
-      <view v-if="panel.status.length" class="nb-status">
-        <text
-          v-for="item in panel.status"
-          :key="item.kind"
-          class="nb-status__item"
-          :class="{ 'nb-status__item--on': item.on }"
-          @tap="tapStatus(item)"
-        >{{ item.label }}</text>
-      </view>
-      <text class="nb-status__item nb-status__item--close" @tap="closePanel">完成</text>
-      </block>
-    </view>
+    </block>
   </view>
 </template>
 
 <style scoped lang="scss">
+// 原型按 390 宽画，1px = 2rpx。颜色全用 App.vue 的变量；连线、标记的颜色用 nb-c--* 类给 --c。
+.nb-c--wolf { --c: var(--camp-wolf); }
+.nb-c--good { --c: var(--camp-villager); }
+.nb-c--god { --c: var(--camp-god); }
+.nb-c--gold { --c: var(--gold); }
+.nb-c--moon { --c: var(--moon); }
+.nb-c--lilac { --c: var(--camp-third); }
+.nb-c--faint { --c: var(--text-3); }
+.nb-c--third { --c: var(--camp-third); }
+.nb-c--x { --c: var(--text-2); }
+
 .nb {
-  --nb-wolf-bg: #43212a;
-  --nb-good-bg: #1d3529;
-  --nb-god-bg: #3d331a;
-  display: flex;
-  flex-direction: column;
-  /* 一块一块之间 28（间距刻度「组与组」）：页签 / 昨夜一行 / 座位盘 / 发言 / 狼坑 / 判断 / 快捷条 */
-  gap: 28rpx;
-}
-
-.nb-top {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.nb-days {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.nb-days__inner {
-  display: inline-flex;
-  gap: 12rpx;
-  padding-right: 8rpx;
-}
-
-/* 顶上那排页签比面板里的按钮小一号 */
-.nb-days__inner .nb-chip {
-  height: 72rpx;
-  padding: 0 24rpx;
-  border-radius: 36rpx;
-  font-size: 26rpx;
-}
-
-.nb-chip {
-  flex-shrink: 0;
-  height: 88rpx;
-  padding: 0 28rpx;
-  box-sizing: border-box;
-  border-radius: 44rpx;
-  border: 3rpx solid var(--line);
-  background: #1c1824;
-  color: #c9bfd8;
-  font-size: 28rpx;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-}
-
-.nb-chip--on {
-  border: 4rpx solid var(--ink);
-  background: var(--text);
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.nb-chip--pending {
-  border-color: var(--moon);
-  color: var(--moon);
-}
-
-.nb-chip--dashed {
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: transparent;
-  color: var(--text-soft);
-}
-
-.nb-seg {
-  flex-shrink: 0;
-  display: flex;
-  border-radius: 32rpx;
-  background: var(--panel-sunk);
-  border: 3rpx solid var(--line);
-  overflow: hidden;
-}
-
-.nb-seg__item {
-  height: 72rpx;
-  padding: 0 24rpx;
-  border-radius: 28rpx;
-  display: flex;
-  align-items: center;
-  font-size: 26rpx;
-  color: #c9bfd8;
-}
-
-.nb-seg__item--on {
-  background: var(--text);
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.nb-sum {
-  min-height: 64rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-}
-
-.nb-sum .nb-sum__peace {
-  height: 64rpx;
-  padding: 0 22rpx;
-  border-radius: 32rpx;
-  font-size: 26rpx;
-}
-
-.nb-sum__text {
-  font-size: 26rpx;
-  line-height: 1.4;
-  color: var(--text-soft);
-}
-
-.nb-sum__text--todo {
-  color: var(--moon);
-}
-
-/* 号码块：号码都在左上角。没标过的底色安静，标了才上色、长出内容，一眼看得出哪些座位记过 */
-.nb-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20rpx 14rpx;
-  padding-top: 8rpx;
-}
-
-.nb-seat {
   position: relative;
-  height: 156rpx;
-  padding: 12rpx 14rpx;
-  box-sizing: border-box;
-  border-radius: 28rpx;
-  border: 4rpx solid var(--ink);
-  background: var(--panel-raised);
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
-}
-
-/* 法官房间里多一行头像和昵称 */
-.nb-seat--named {
-  height: 194rpx;
-  /* 左右少 4，头像放大到 40 后「12 + 头像 + 猜测小方块」一行还放得下 */
-  padding-left: 10rpx;
-  padding-right: 10rpx;
-}
-
-.nb-seat--named .nb-seat__who {
-  gap: 4rpx;
-}
-
-.nb-seat--named .nb-seat__avatar {
-  width: 40rpx;
-  height: 40rpx;
-  box-sizing: border-box;
-  border: 2rpx solid var(--ink);
-}
-
-.nb-seat--blank {
-  border: 3rpx solid var(--line);
-  background: var(--panel-sunk);
-}
-
-.nb-seat--wolf {
-  background: var(--nb-wolf-bg);
-  border-color: var(--camp-wolf);
-}
-
-.nb-seat--good {
-  background: var(--nb-good-bg);
-  border-color: var(--camp-villager);
-}
-
-.nb-seat--god {
-  background: var(--nb-god-bg);
-  border-color: var(--camp-god);
-}
-
-.nb-seat--gone {
-  opacity: 0.5;
-}
-
-.nb-seat--ring {
-  box-shadow: 0 0 0 6rpx var(--moon);
-}
-
-.nb-seat__flags {
-  position: absolute;
-  top: -20rpx;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 6rpx;
-}
-
-.nb-flag {
-  width: 40rpx;
-  height: 40rpx;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 3rpx solid var(--ink);
-  font-size: 22rpx;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.nb-flag--sheriff {
-  background: var(--gold);
-}
-
-.nb-flag--me {
-  background: var(--moon);
-}
-
-.nb-seat__head {
-  height: 46rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4rpx;
-}
-
-.nb-seat__who {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6rpx;
-}
-
-.nb-seat__no {
-  font-size: 38rpx;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.nb-seat--blank .nb-seat__no {
-  color: var(--text-soft);
-}
-
-.nb-seat__guess {
-  flex-shrink: 0;
-  width: 36rpx;
-  height: 36rpx;
-  box-sizing: border-box;
-  border-radius: 10rpx;
-  font-size: 22rpx;
-  font-weight: 900;
-  line-height: 1;
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.nb-pill--wolf {
-  background: var(--camp-wolf);
-}
-
-.nb-pill--good {
-  background: var(--camp-villager);
-}
-
-.nb-pill--god {
-  background: var(--camp-god);
-}
-
-.nb-seat__avatar {
-  flex-shrink: 0;
-  width: 30rpx;
-  height: 30rpx;
-  border-radius: 50%;
-  background: var(--panel-line);
-}
-
-.nb-seat__name,
-.nb-seat__claim,
-.nb-seat__out {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nb-seat__name {
-  width: 100%;
-  height: 32rpx;
-  font-size: 22rpx;
-  line-height: 32rpx;
-  color: var(--text-2);
-}
-
-.nb-seat__claim {
-  height: 30rpx;
-  font-size: 22rpx;
-  line-height: 30rpx;
-  font-weight: 700;
-  color: var(--gold);
-}
-
-.nb-seat__claim--standoff {
-  color: var(--camp-wolf);
-}
-
-.nb-seat__out {
-  height: 36rpx;
-  font-size: 20rpx;
-  letter-spacing: -1rpx;
-  line-height: 36rpx;
-  color: var(--text-soft);
-}
-
-.nb-seat__marks {
-  height: 36rpx;
-  display: flex;
-  gap: 6rpx;
+  background: var(--bg);
+  color: var(--text);
   overflow: hidden;
 }
 
-.nb-mark {
-  flex-shrink: 0;
-  height: 36rpx;
-  padding: 0 8rpx;
-  box-sizing: border-box;
-  border-radius: 10rpx;
-  border: 2rpx solid var(--line-strong);
-  font-size: 22rpx;
-  line-height: 32rpx;
-  font-weight: 700;
-  color: var(--text-soft);
-  white-space: nowrap;
-}
-
-.nb-mark--stand {
-  border-color: var(--camp-villager);
-  color: var(--camp-villager);
-}
-
-.nb-mark--step {
-  border-color: var(--camp-wolf);
-  color: var(--camp-wolf);
-}
-
-.nb-mark--gold {
-  border-color: var(--gold);
-  background: var(--gold);
-  color: var(--ink);
-}
-
-.nb-mark--kill {
-  border-color: var(--camp-wolf);
-  background: var(--camp-wolf);
-  color: var(--ink);
-}
-
-.nb-mark--vouch {
-  border-color: var(--camp-villager);
-  background: var(--camp-villager);
-  color: var(--ink);
-}
-
-.nb-mark--idle {
-  border-style: dashed;
-  color: var(--text-2);
-}
-
-.nb-mark--note {
-  border-color: var(--text);
-  color: var(--text);
-}
-
-/* 写的那句话：左边一道金线，字是正文的亮色，比旁边的小字显眼 */
-.nb-said-text {
-  display: block;
-  padding-left: 16rpx;
-  border-left: 4rpx solid var(--gold);
-  font-size: 26rpx;
-  line-height: 1.5;
-  color: var(--text);
-  word-break: break-all;
-}
-
-.nb-said-text--panel {
-  font-size: 28rpx;
-  padding: 4rpx 0 4rpx 16rpx;
-}
-
-/* 发言列表是一整块，里面一人一行，行之间一道细线 */
-.nb-said {
-  /* 贴着上面的「第 N 天的发言」小标题：28 - 12 = 16 */
-  margin-top: -12rpx;
-  padding: 0 20rpx;
-  border-radius: 24rpx;
-  background: var(--panel-sunk);
-  display: flex;
-  flex-direction: column;
-}
-
-.nb-said__row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16rpx;
-  padding: 16rpx 0;
-  border-top: 2rpx solid var(--line);
-}
-
-.nb-said__row--first {
-  border-top: 0;
-}
-
-.nb-said__row--on .nb-said__no {
-  color: var(--moon);
-}
-
-.nb-said__no {
-  flex-shrink: 0;
-  width: 40rpx;
-  font-size: 30rpx;
-  font-weight: 900;
-  line-height: 36rpx;
-  color: var(--text-2);
-  text-align: center;
-}
-
-.nb-said__body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-}
-
-.nb-said__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8rpx;
-}
-
-.nb-mark--more {
-  border-style: dashed;
-  font-weight: 400;
-}
-
-.nb-muted {
-  font-size: 24rpx;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-
-.nb-pit {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12rpx 16rpx;
-}
-
-.nb-pit__label {
-  font-size: 24rpx;
-  font-weight: 700;
-  color: var(--text-soft);
-}
-
-.nb-pit__seat {
-  height: 52rpx;
-  padding: 0 20rpx;
-  border-radius: 26rpx;
-  background: var(--camp-wolf);
-  color: var(--ink);
-  font-size: 26rpx;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-}
-
-.nb-pit__seat--gone {
-  background: transparent;
-  border: 3rpx solid var(--camp-wolf);
-  color: var(--camp-wolf);
-  font-weight: 400;
-  box-sizing: border-box;
-}
-
-.nb-judgment,
-.nb-quote {
-  background: var(--panel-sunk);
-  border: 3rpx solid var(--gold);
-  border-radius: 28rpx;
-  padding: 16rpx 24rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-}
-
-.nb-quote {
-  border-width: 2rpx;
-}
-
-.nb-judgment__label {
-  font-size: 24rpx;
-  color: var(--gold);
-}
-
-.nb-judgment__text {
-  font-size: 28rpx;
-  line-height: 1.5;
-  color: var(--text);
-}
-
-.nb-judgment .nb-row {
-  padding-top: 4rpx;
-  gap: 12rpx;
-}
-
-.nb-judgment .nb-chip {
-  height: 60rpx;
-  padding: 0 26rpx;
-  border-radius: 30rpx;
-  font-size: 26rpx;
-}
-
-/* 座位面板里「写一句」那一行 */
-.nb-panel .nb-input {
-  height: 64rpx;
-  border-radius: 24rpx;
-  font-size: 26rpx;
-}
-
-.nb-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16rpx;
-}
-
-.nb-input {
-  flex: 1;
-  min-width: 0;
-  height: 88rpx;
-  padding: 0 24rpx;
-  box-sizing: border-box;
-  border-radius: 28rpx;
-  border: 3rpx solid var(--line-strong);
-  background: var(--panel-sunk);
-  color: var(--text);
-  font-size: 28rpx;
-}
-
-.nb-input--area {
+.nb-segs {
   flex: none;
-  width: 100%;
-  height: 144rpx;
-  padding: 16rpx 20rpx;
-  border-radius: 20rpx;
-  line-height: 1.5;
-  font-size: 26rpx;
-}
-
-.nb-dock {
-  background: var(--panel-sunk);
-  border: 3rpx solid var(--moon);
-  border-radius: 28rpx;
-  padding: 20rpx 24rpx 24rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-}
-
-.nb-dock__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-}
-
-.nb-dock .nb-chips {
-  gap: 12rpx;
-}
-
-.nb-dock .nb-chip {
-  height: 60rpx;
-  padding: 0 22rpx;
-  border-radius: 30rpx;
-  font-size: 26rpx;
-}
-
-.nb-dock__title {
-  font-size: 28rpx;
-  font-weight: 900;
-}
-
-.nb-spacer {
-  height: 860rpx;
-}
-
-.nb-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8rpx 24rpx;
-}
-
-.nb-legend__item {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-}
-
-.nb-dot {
-  width: 20rpx;
-  height: 20rpx;
-  border-radius: 6rpx;
-}
-
-.nb-dot--wolf {
-  background: var(--camp-wolf);
-}
-
-.nb-dot--good {
-  background: var(--camp-villager);
-}
-
-.nb-dot--god {
-  background: var(--camp-god);
-}
-
-.nb-card {
-  background: var(--panel);
-  border: 2rpx solid var(--panel-line);
-  border-radius: 32rpx;
-  padding: 28rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 20rpx;
-}
-
-.nb-card--dashed {
-  border-style: dashed;
-  border-color: var(--line-strong);
-}
-
-.nb-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
-}
-
-.nb-card__title {
-  font-size: 32rpx;
-  font-weight: 900;
+  height: 96rpx;
+  padding: 8rpx 28rpx 0;
 }
 
 .nb-day {
-  display: flex;
-  flex-direction: column;
-  gap: 16rpx;
-}
-
-.nb-section {
-  margin-top: 12rpx;
+  flex: none;
+  height: 80rpx;
+  padding: 0 24rpx;
+  margin-right: 20rpx;
+  border-radius: 26rpx;
+  background: var(--panel);
   font-size: 28rpx;
   font-weight: 700;
-  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
 }
 
-.nb-election {
-  border-color: rgba(242, 179, 61, 0.35);
+.nb-day__caret {
+  width: 0;
+  height: 0;
+  margin-left: 12rpx;
+  border: 8rpx solid transparent;
+  border-top-color: var(--text-3);
+  transform: translateY(4rpx);
 }
 
-.nb-election__title {
-  color: var(--gold);
+.nb-seg {
+  flex: 1;
+  min-width: 0;
+  display: flex;
 }
 
-.nb-election__add {
-  align-self: flex-start;
-}
-
-.nb-link {
-  flex-shrink: 0;
-  min-width: 88rpx;
+.nb-seg__item {
+  flex: 1;
   height: 88rpx;
-  margin: -20rpx -12rpx -20rpx 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 29rpx;
+  color: var(--text-3);
+  position: relative;
+  white-space: nowrap;
+}
+
+.nb-seg__item--on {
+  color: var(--text);
   font-weight: 700;
-  color: var(--moon);
 }
 
-.nb-group__hint {
-  font-size: 24rpx;
-  line-height: 1.4;
-  color: var(--camp-wolf);
+.nb-seg__item--on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 8rpx;
+  width: 36rpx;
+  height: 6rpx;
+  border-radius: 4rpx;
+  background: var(--gold);
+  transform: translateX(-50%);
 }
 
-/* 票型：和房间里「记录」同一个画法。被投的人一行（头像 + 票条 + 票数），下面是投他的人 */
-.nb-bar {
+/* 圆桌 */
+.nb-table {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* 板子背景图虚化铺在桌子后面，压暗、下沿融进操作区 */
+.nb-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nb-bg__img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.nb-bg__veil {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.08) 80%, var(--bg) 100%);
+}
+
+.nb-felt {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--panel-raised) 0, var(--panel) 62%, var(--panel-sunk) 100%);
+  border: 4rpx solid var(--ink);
+  box-shadow: 0 10rpx 0 var(--ink);
+  box-sizing: border-box;
+}
+
+/* 有背景图时桌面只是一层很淡的玻璃加一圈描边，后面的图看得清 */
+.nb-felt--glass {
+  background: radial-gradient(closest-side, rgba(20, 16, 34, 0.08) 0, rgba(20, 16, 34, 0.16) 80%, rgba(20, 16, 34, 0.24) 100%);
+  border: 3rpx solid rgba(244, 236, 214, 0.35);
+  box-shadow: 0 0 0 3rpx rgba(0, 0, 0, 0.35);
+}
+
+.nb-ln {
+  position: absolute;
+  height: 6rpx;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+.nb-ln--thin {
+  height: 4rpx;
+}
+
+.nb-ln__bar {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 4rpx;
+  background: var(--c);
+  transform-origin: 0 50%;
+}
+
+.nb-ln__bar::after {
+  content: '';
+  position: absolute;
+  right: -16rpx;
+  top: 50%;
+  width: 0;
+  height: 0;
+  border-top: 12rpx solid transparent;
+  border-bottom: 12rpx solid transparent;
+  border-left: 20rpx solid var(--c);
+  transform: translateY(-50%);
+}
+
+.nb-ln__bar--new {
+  animation: nb-grow 220ms ease-out both;
+}
+
+@keyframes nb-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.nb-hand {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-bottom: 13px solid var(--moon);
+  pointer-events: none;
+}
+
+.nb-moon {
+  position: absolute;
+  border-radius: 50%;
+  color: var(--ink);
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
-}
-
-.nb-bar__row {
-  display: flex;
-  align-items: center;
-  gap: 20rpx;
-}
-
-.nb-bar__row--abstain {
-  padding-top: 16rpx;
-  border-top: 2rpx solid var(--panel-line);
-}
-
-.nb-bar__track {
-  flex: 1;
-  min-width: 0;
-  height: 20rpx;
-  border-radius: 10rpx;
-  background: var(--panel-raised);
-  overflow: hidden;
-}
-
-.nb-bar__fill {
-  height: 20rpx;
-  border-radius: 10rpx;
-  background: var(--text-2);
-}
-
-.nb-bar__fill--top {
-  background: var(--gold);
-}
-
-.nb-bar__count {
-  flex-shrink: 0;
-  min-width: 96rpx;
-  text-align: right;
-  font-size: 26rpx;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.nb-bar__voters {
-  padding-left: 84rpx;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16rpx 0;
-}
-
-.nb-bar__voters--flat {
-  flex: 1;
-  min-width: 0;
-  padding-left: 0;
-}
-
-.nb-bar__hint {
-  padding-left: 84rpx;
-}
-
-/* 圆形头像：边框颜色是我在座位上标的；有头像时号码是右下角的小圆，没头像（面杀）时号码在圆里 */
-.nb-av {
-  position: relative;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 3rpx solid var(--line-strong);
-  background: var(--panel-raised);
-  display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.nb-av--m {
-  width: 64rpx;
-  height: 64rpx;
-}
-
-.nb-av--s {
-  width: 56rpx;
-  height: 56rpx;
-}
-
-.nb-av--wolf {
-  border-width: 4rpx;
-  border-color: var(--camp-wolf);
-  background: var(--nb-wolf-bg);
-}
-
-.nb-av--good {
-  border-width: 4rpx;
-  border-color: var(--camp-villager);
-  background: var(--nb-good-bg);
-}
-
-.nb-av--god {
-  border-width: 4rpx;
-  border-color: var(--camp-god);
-  background: var(--nb-god-bg);
-}
-
-.nb-av--off {
-  opacity: 0.45;
-}
-
-/* 面板里选号码的那一排：一行六个，点得准 */
-.nb-targets {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 24rpx 0;
-  justify-items: center;
-  padding: 8rpx 0 12rpx;
-}
-
-.nb-av--pick {
-  width: 84rpx;
-  height: 84rpx;
-}
-
-.nb-av--pick .nb-av__num {
-  font-size: 32rpx;
-}
-
-.nb-av--picked {
-  box-shadow: 0 0 0 6rpx var(--moon);
-}
-
-.nb-av__badge {
-  position: absolute;
-  left: -10rpx;
-  top: -10rpx;
-  width: 30rpx;
-  height: 30rpx;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--gold);
-  border: 2rpx solid var(--ink);
-  color: var(--ink);
-  font-size: 20rpx;
-  font-weight: 900;
-  line-height: 30rpx;
   text-align: center;
+  background:
+    radial-gradient(circle at 22% 28%, rgba(190, 165, 110, 0.36) 0 8%, transparent 9%),
+    radial-gradient(circle at 78% 20%, rgba(190, 165, 110, 0.28) 0 5%, transparent 6%),
+    radial-gradient(circle at 72% 84%, rgba(190, 165, 110, 0.34) 0 10%, transparent 11%),
+    radial-gradient(circle at 40% 35%, #fbf3df, #eadcb6);
+  border: 4rpx solid var(--ink);
+  box-shadow: 0 0 88rpx rgba(242, 179, 61, 0.28);
+  box-sizing: border-box;
 }
 
-.nb-av__img {
+.nb-moon__big {
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 60rpx;
+  line-height: 1.1;
+}
+
+.nb-moon__big--s {
+  font-size: 40rpx;
+  line-height: 1.25;
+}
+
+.nb-moon__small {
+  font-size: 26rpx;
+  line-height: 1.35;
+  margin-top: 8rpx;
+  color: #4a3d22;
+  max-width: 88%;
+  font-weight: 500;
+}
+
+.nb-seat {
+  /* 不设 transform / z-index：每个座位不自成一层，角标（z-index 3）才盖得住后画的隔壁昵称 */
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.nb-seat__d {
+  position: relative;
+  border-radius: 50%;
+  /* 筹码：上亮下暗，里面一圈细边 */
+  background: radial-gradient(circle at 50% 28%, var(--panel-raised) 0, var(--panel) 58%, var(--panel-sunk) 100%);
+  border: 4rpx solid var(--ink);
+  box-shadow: inset 0 0 0 5rpx var(--line-strong), 4rpx 6rpx 0 var(--ink);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  transition: transform 120ms ease-out;
+}
+
+.nb-seat__n {
+  font-family: var(--serif);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 2rpx 0 var(--ink);
+}
+
+.nb-seat__g {
+  font-size: 24rpx;
+  line-height: 1.1;
+  font-weight: 700;
+  margin-top: 2rpx;
+}
+
+.nb-seat--wolf .nb-seat__d { background: var(--camp-wolf); color: var(--ink); }
+.nb-seat--good .nb-seat__d { background: var(--camp-villager); color: var(--ink); }
+.nb-seat--god .nb-seat__d { background: var(--camp-god); color: var(--ink); }
+.nb-seat--third .nb-seat__d { background: var(--camp-third); color: var(--ink); }
+.nb-seat--wolf .nb-seat__d,
+.nb-seat--good .nb-seat__d,
+.nb-seat--god .nb-seat__d,
+.nb-seat--third .nb-seat__d { box-shadow: inset 0 0 0 5rpx rgba(0, 0, 0, 0.16), 4rpx 6rpx 0 var(--ink); }
+.nb-seat--wolf .nb-seat__n,
+.nb-seat--good .nb-seat__n,
+.nb-seat--god .nb-seat__n,
+.nb-seat--third .nb-seat__n { text-shadow: none; }
+.nb-seat--gone .nb-seat__d { opacity: 0.42; box-shadow: none; }
+.nb-seat--sel .nb-seat__d { opacity: 1; transform: scale(1.12); box-shadow: inset 0 0 0 5rpx var(--line-strong), 0 0 0 6rpx var(--moon); }
+.nb-seat--tgt .nb-seat__d { opacity: 1; transform: scale(1.12); box-shadow: inset 0 0 0 5rpx var(--line-strong), 0 0 0 6rpx var(--gold); }
+
+.nb-seat__ava {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 100%;
   height: 100%;
   border-radius: 50%;
 }
 
-/* 号码用无衬线的等宽数字，小一号更利落 */
-.nb-av__num {
-  font-size: 24rpx;
+.nb-seat__ini {
+  font-size: 34rpx;
   font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
-.nb-av--m .nb-av__num {
-  font-size: 28rpx;
-}
-
-.nb-av__no {
+.nb-seat__pill {
   position: absolute;
-  right: -10rpx;
-  bottom: -8rpx;
-  width: 32rpx;
-  height: 32rpx;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--ink);
-  border: 2rpx solid var(--line-strong);
-  color: var(--text);
-  font-size: 18rpx;
-  font-weight: 700;
-  line-height: 28rpx;
-  text-align: center;
-}
-
-.nb-entry {
-  display: flex;
-  flex-direction: column;
-  gap: 24rpx;
-}
-
-.nb-entry__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.nb-entry__foot {
-  padding-top: 8rpx;
-}
-
-.nb-h {
-  font-family: var(--serif);
-  font-size: 36rpx;
-  font-weight: 900;
-}
-
-.nb-step {
-  display: flex;
-  align-items: baseline;
-  gap: 16rpx;
-}
-
-.nb-step__no {
-  font-size: 32rpx;
-  font-weight: 900;
-  color: var(--gold);
-}
-
-.nb-step__text {
-  font-size: 30rpx;
-  font-weight: 700;
-}
-
-.nb-step__count {
-  margin-left: auto;
-  font-size: 26rpx;
-  color: var(--text-2);
-}
-
-/* 记票页的号码：一行六个，小一点 */
-.nb-picks {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12rpx;
-}
-
-.nb-pick {
-  height: 72rpx;
-  box-sizing: border-box;
-  border-radius: 18rpx;
-  border: 2rpx solid var(--line-strong);
-  background: var(--panel-raised);
-  color: var(--text);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4rpx;
-}
-
-.nb-pick--tall {
-  height: 88rpx;
-  background: var(--panel);
-  color: var(--text-soft);
-}
-
-.nb-pick--gold {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: var(--ink);
-}
-
-.nb-pick--done {
-  border-color: var(--gold);
-  color: var(--gold);
-}
-
-.nb-pick--on {
-  background: var(--moon);
-  border-color: var(--moon);
-  color: var(--ink);
-}
-
-.nb-pick--used {
-  opacity: 0.45;
-}
-
-.nb-pick__no {
-  font-size: 30rpx;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.nb-pick__label {
-  font-size: 20rpx;
-  line-height: 1;
-}
-
-.nb-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 20rpx;
-}
-
-.nb-line--rest {
-  align-items: center;
-  border-top: 2rpx solid var(--panel-line);
-  padding-top: 20rpx;
-}
-
-.nb-line__text {
+  left: 50%;
+  bottom: -18rpx;
+  transform: translateX(-50%);
+  min-width: 52rpx;
+  height: 42rpx;
+  border-radius: 22rpx;
+  border: 4rpx solid var(--ink);
+  background: var(--line-strong);
   font-size: 28rpx;
-  line-height: 1.5;
-}
-
-.nb-line__title {
-  font-weight: 700;
-  color: var(--moon);
-}
-
-.nb-panel {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 60;
-  max-height: 78vh;
-  overflow-y: auto;
+  line-height: 34rpx;
+  text-align: center;
+  padding: 0 8rpx;
+  color: var(--text);
+  font-family: var(--serif);
+  font-weight: 900;
   box-sizing: border-box;
-  padding: 24rpx 40rpx calc(env(safe-area-inset-bottom) + 24rpx);
+}
+
+.nb--room .nb-seat--wolf .nb-seat__d { background: var(--line-strong); border: 8rpx solid var(--camp-wolf); }
+.nb--room .nb-seat--good .nb-seat__d { background: var(--line-strong); border: 8rpx solid var(--camp-villager); }
+.nb--room .nb-seat--god .nb-seat__d { background: var(--line-strong); border: 8rpx solid var(--camp-god); }
+.nb--room .nb-seat--third .nb-seat__d { background: var(--line-strong); border: 8rpx solid var(--camp-third); }
+.nb--room .nb-seat--wolf .nb-seat__pill { background: var(--camp-wolf); color: var(--ink); }
+.nb--room .nb-seat--good .nb-seat__pill { background: var(--camp-villager); color: var(--ink); }
+.nb--room .nb-seat--god .nb-seat__pill { background: var(--camp-god); color: var(--ink); }
+.nb--room .nb-seat--third .nb-seat__pill { background: var(--camp-third); color: var(--ink); }
+.nb-seat__pg { margin-left: 4rpx; font-weight: 800; }
+
+.nb-cap {
+  position: absolute;
+  top: calc(100% + 8rpx);
+  font-size: 24rpx;
+  line-height: 28rpx;
+  white-space: nowrap;
+  font-weight: 600;
+  /* 背景图不虚化了，字下面垫一块深色小底，压在亮处也看得清 */
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(14, 12, 24, 0.72);
+}
+
+.nb--room .nb-cap { top: calc(100% + 16rpx); }
+.nb-cap--claim { color: var(--gold); }
+.nb-cap--me { color: var(--moon); }
+.nb-cap--standoff { color: var(--camp-wolf); }
+
+.nb-bdg {
+  position: absolute;
+  min-width: 44rpx;
+  height: 44rpx;
+  padding: 0 8rpx;
+  border-radius: 22rpx;
+  border: 4rpx solid var(--ink);
+  font-size: 24rpx;
+  line-height: 36rpx;
+  font-weight: 800;
+  text-align: center;
+  color: var(--ink);
+  z-index: 3;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.nb-bdg--v { right: -18rpx; top: -14rpx; background: var(--c); }
+/* 被踩 / 被保的次数：一枚小牌压在座位顶上正中，左红右绿，边上的座位也不会出屏 */
+.nb-tally {
+  position: absolute;
+  left: 50%;
+  top: -22rpx;
+  transform: translateX(-50%);
+  display: flex;
+  border: 4rpx solid var(--ink);
+  border-radius: 22rpx;
+  overflow: hidden;
+  z-index: 3;
+}
+.nb-tally__i {
+  height: 36rpx;
+  line-height: 36rpx;
+  padding: 0 10rpx;
+  font-size: 22rpx;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--c);
+  white-space: nowrap;
+}
+.nb-bdg--new { animation: nb-pop 200ms ease-out both; }
+.nb-bdg--sh { left: -18rpx; top: -14rpx; background: var(--gold); }
+.nb--room .nb-bdg--sh { left: -30rpx; top: 28rpx; }
+.nb-seat--tal .nb-bdg--sh { left: -30rpx; top: 28rpx; }
+.nb-bdg--x { right: -18rpx; bottom: -8rpx; background: var(--line-strong); color: var(--text); }
+
+@keyframes nb-pop {
+  from { transform: scale(0.2); }
+  70% { transform: scale(1.2); }
+  to { transform: scale(1); }
+}
+
+.nb-dot {
+  /* 这天发过言：座位左下角一个小白点，不压在下面那行身份字上 */
+  position: absolute;
+  left: 2rpx;
+  bottom: 2rpx;
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: var(--text);
+  border: 4rpx solid var(--ink);
+}
+
+.nb-undo {
+  position: absolute;
+  right: 24rpx;
+  bottom: 8rpx;
+  min-width: 96rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 28rpx;
+  color: var(--text-2);
+  z-index: 3;
+}
+
+.nb-undo--off { opacity: 0.35; }
+
+/* 底部操作区：高度固定，换步骤时桌子不跳 */
+.nb-tray {
+  flex: none;
+  height: calc(480rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
   background: var(--panel);
   border-top: 4rpx solid var(--ink);
   border-radius: 48rpx 48rpx 0 0;
+  padding: 24rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 16rpx;
+  position: relative;
+  z-index: 4;
 }
 
-.nb-panel::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.nb-panel__head {
+.nb-hd {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 20rpx;
+  min-height: 80rpx;
 }
 
-.nb-panel__title {
+.nb-hd__t {
+  font-size: 38rpx;
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  margin-right: 16rpx;
+}
+
+.nb-hd__sub { font-size: 26rpx; color: var(--text-3); white-space: nowrap; margin-right: 8rpx; }
+.nb-sp { flex: 1; }
+
+.nb-lk {
+  color: var(--moon);
+  font-size: 28rpx;
+  min-height: 80rpx;
+  line-height: 80rpx;
+  padding: 0 12rpx;
+  white-space: nowrap;
+}
+
+.nb-gs { display: flex; align-items: center; }
+.nb-gs__em { font-size: 26rpx; color: var(--text-3); margin-right: 8rpx; white-space: nowrap; }
+
+.nb-g {
+  width: 80rpx;
+  height: 80rpx;
+  line-height: 72rpx;
+  margin-left: 12rpx;
+  text-align: center;
+  border-radius: 50%;
+  border: 4rpx solid var(--c);
+  color: var(--c);
+  font-weight: 800;
+  font-size: 30rpx;
+  box-sizing: border-box;
+}
+
+.nb-g--on { background: var(--c); color: var(--ink); border-color: var(--ink); }
+.nb-g--sm { width: 68rpx; height: 68rpx; line-height: 60rpx; margin-left: 8rpx; font-size: 26rpx; }
+.nb-g__img { width: 100%; height: 100%; border-radius: 50%; display: block; }
+.nb-g--on .nb-g__img { opacity: 0.85; }
+
+.nb-br { flex: none; display: flex; gap: 16rpx; height: 88rpx; }
+
+.nb-br__item {
+  flex: 1;
+  min-width: 0;
+  border-radius: 32rpx;
+  background: var(--panel-raised);
+  color: var(--c);
+  font-weight: 800;
+  font-size: 34rpx;
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.25;
+  border: 4rpx solid transparent;
+  box-sizing: border-box;
+}
+
+.nb-br__small {
+  font-size: 26rpx;
+  font-weight: 600;
+  max-width: 96%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-br__item--on { background: var(--c); color: var(--ink); border-color: var(--ink); }
+.nb-br__main { display: flex; align-items: center; max-width: 100%; }
+
+/* 盘狼的颜色：一排圆圈，圈里一个字 */
+.nb-br--round { justify-content: space-between; align-items: center; gap: 0; }
+.nb-br--round .nb-br__item {
+  flex: none;
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  background: transparent;
+  border: 5rpx solid var(--c);
+  font-size: 38rpx;
+}
+.nb-br--round .nb-br__item--on { background: var(--c); color: var(--ink); border-color: var(--ink); box-shadow: 4rpx 5rpx 0 var(--ink); }
+.nb-br__img { width: 100%; height: 100%; border-radius: 50%; display: block; }
+.nb-br--round .nb-br__item { overflow: hidden; }
+/* 放图的圆圈选中时外面多一圈颜色，图不被盖住 */
+.nb-br--round .nb-br__item--on .nb-br__img { border: 5rpx solid var(--c); box-sizing: border-box; }
+
+.nb-tools { flex: none; display: flex; gap: 16rpx; height: 72rpx; }
+
+/* 写的那句：单独一行，点一下接着改 */
+.nb-quote {
+  flex: none;
+  height: 52rpx;
+  line-height: 52rpx;
+  padding: 0 20rpx;
+  border-radius: 16rpx;
+  border-left: 6rpx solid var(--moon);
+  background: var(--panel-raised);
+  font-size: 26rpx;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-tool {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 28rpx;
+  border: 3rpx solid var(--line-strong);
+  color: var(--text-2);
+  font-size: 28rpx;
+  font-weight: 600;
+  box-sizing: border-box;
+  padding: 0 16rpx;
+}
+
+.nb-tool__t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-tool--on { border-color: var(--text); color: var(--text); background: var(--panel-raised); font-weight: 700; }
+.nb-tool--quiet { flex: none; width: 88rpx; padding: 0; border-color: transparent; color: var(--text-3); }
+
+.nb-tool__img,
+.nb-tool__ch {
+  flex: none;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  margin-right: 10rpx;
+}
+
+.nb-tool__ch {
+  line-height: 44rpx;
+  text-align: center;
+  font-size: 24rpx;
+  font-weight: 800;
+  background: var(--line-strong);
+  color: var(--text);
+}
+
+.nb-aux { flex: none; height: 84rpx; white-space: nowrap; }
+.nb-aux__row { display: flex; height: 84rpx; }
+
+/* #ifdef H5 */
+.nb-aux ::-webkit-scrollbar,
+.nb-list ::-webkit-scrollbar,
+.nb-full__list ::-webkit-scrollbar {
+  display: none;
+}
+/* #endif */
+
+.nb-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 84rpx;
+  padding: 0 28rpx;
+  margin-right: 14rpx;
+  border-radius: 42rpx;
+  background: var(--panel-raised);
+  font-size: 28rpx;
+  white-space: nowrap;
+  max-width: 276rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+
+.nb-chip--on { background: var(--text); color: var(--ink); font-weight: 700; }
+.nb-chip__img,
+.nb-chip__ch {
+  flex: none;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  margin: 0 12rpx 0 -14rpx;
+}
+.nb-chip__ch {
+  line-height: 52rpx;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 800;
+  background: var(--line-strong);
+  color: var(--text);
+}
+.nb-chip--quiet { background: transparent; color: var(--text-3); min-width: 80rpx; padding: 0 8rpx; justify-content: center; }
+.nb-chip--memo { flex: none; max-width: none; width: 100%; display: block; line-height: 84rpx; margin-right: 0; }
+.nb-chip--none { color: var(--text-3); }
+
+.nb-ft { flex: none; display: flex; gap: 20rpx; margin-top: auto; }
+
+.nb-btn {
+  height: 84rpx;
+  line-height: 76rpx;
+  border-radius: 30rpx;
+  font-weight: 700;
+  font-size: 32rpx;
+  padding: 0 32rpx;
+  white-space: nowrap;
+  text-align: center;
+  box-sizing: border-box;
+}
+.nb-btn--go { flex: 1; background: var(--gold); color: var(--ink); border: 4rpx solid var(--ink); box-shadow: 6rpx 6rpx 0 var(--ink); }
+.nb-btn--gh { background: var(--panel-raised); border: 4rpx solid transparent; }
+.nb-btn--wide { flex: 1; }
+
+.nb-mid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   gap: 16rpx;
 }
-
-.nb-panel__no {
-  font-size: 40rpx;
-  font-weight: 900;
-}
-
-.nb-panel__hint {
-  font-size: 24rpx;
-  color: var(--text-3);
-  text-align: right;
-}
-
-/* 选号码时「已选 3、8 号」是跟着点击变的，留月光青 */
-.nb-panel__hint--live {
-  color: var(--moon);
-}
-
-.nb-label {
-  font-size: 24rpx;
-  color: var(--text-2);
-}
-
-/* 「我猜他是」和下面两排一样大：不再四个拉满一整行 */
-.nb-guesses {
+/* 上下两块空白平分剩下的地方；放不下时缩成 0，从上往下排 */
+.nb-gap { flex: 1 1 0; min-height: 0; margin: -8rpx 0; }
+.nb-notes { flex: none; }
+.nb-mid--slot .nb-notes,
+.nb-mid--slot .nb-empty {
+  flex: 1;
+  min-height: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  border: 3rpx dashed var(--line-strong);
+  border-radius: 28rpx;
+  padding: 0 32rpx;
+}
+.nb-mid--slot .nb-notes .nb-empty { flex: none; border: 0; padding: 0; }
+
+.nb-list { flex: 1; min-height: 0; font-size: 29rpx; }
+
+.nb-row {
+  display: flex;
+  padding: 16rpx 0;
+  line-height: 1.6;
+  align-items: flex-start;
+  border-bottom: 2rpx solid var(--line);
 }
 
-.nb-guess {
-  height: 64rpx;
-  padding: 0 28rpx;
-  box-sizing: border-box;
-  border-radius: 32rpx;
-  border: 3rpx solid var(--line-strong);
+.nb-row__body { flex: 1; min-width: 0; margin-left: 20rpx; }
+.nb-row__body--col { display: flex; flex-direction: column; }
+
+.nb-no {
+  flex: none;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: var(--line-strong);
+  font-family: var(--serif);
+  font-weight: 900;
+  font-size: 28rpx;
+  line-height: 52rpx;
+  text-align: center;
+}
+
+.nb-no--wolf { background: var(--camp-wolf); color: var(--ink); }
+.nb-no--good { background: var(--camp-villager); color: var(--ink); }
+.nb-no--god { background: var(--camp-god); color: var(--ink); }
+
+.nb-w { font-weight: 700; margin-right: 20rpx; }
+.nb-w--wolf { color: var(--camp-wolf); }
+.nb-w--good { color: var(--camp-villager); }
+.nb-w--gold { color: var(--gold); }
+.nb-w--idle { color: var(--text-3); }
+.nb-w--faint { color: var(--text-3); }
+.nb-said {
+  /* 写的那句：在踩 / 保下面单独一行，淡底、左边一道月光色，和下面操作区那条一样 */
+  display: block;
+  margin-top: 8rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 12rpx;
+  border-left: 6rpx solid var(--moon);
   background: var(--panel-raised);
   color: var(--text);
   font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.nb-bar { display: flex; align-items: center; font-size: 28rpx; padding: 10rpx 0; }
+.nb-bar__body { flex: 1; min-width: 0; line-height: 1.4; display: flex; flex-direction: column; margin: 0 20rpx; }
+.nb-bar__fill { height: 12rpx; border-radius: 6rpx; background: var(--c); margin-top: 6rpx; }
+.nb-bar__n { font-weight: 700; white-space: nowrap; }
+
+.nb-empty { font-size: 29rpx; color: var(--text-2); line-height: 1.65; }
+.nb-hint { color: var(--camp-wolf); font-size: 27rpx; padding: 0 0 8rpx 72rpx; }
+.nb-kv { font-size: 29rpx; line-height: 1.6; padding: 10rpx 0; color: var(--text-2); }
+.nb-kv__b { color: var(--text); font-weight: 700; }
+
+.nb-ban {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
+  background: rgba(242, 179, 61, 0.16);
+  border-radius: 28rpx;
+  padding: 0 12rpx 0 28rpx;
+  font-size: 28rpx;
+  height: 88rpx;
 }
 
-.nb-guess--wolf {
-  background: var(--nb-wolf-bg);
-  border-color: var(--camp-wolf);
-}
-
-.nb-guess--good {
-  background: var(--nb-good-bg);
-  border-color: var(--camp-villager);
-}
-
-.nb-guess--god {
-  background: var(--nb-god-bg);
-  border-color: var(--camp-god);
-}
-
-.nb-guess--on {
-  border: 3rpx solid var(--ink);
-  box-shadow: 3rpx 3rpx 0 var(--ink);
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.nb-guess--on.nb-guess--wolf {
-  background: var(--camp-wolf);
-}
-
-.nb-guess--on.nb-guess--good {
-  background: var(--camp-villager);
-}
-
-.nb-guess--on.nb-guess--god {
-  background: var(--camp-god);
-}
-
-.nb-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16rpx;
-}
-
-.nb-status {
-  margin-top: 8rpx;
-  display: flex;
-  gap: 12rpx;
-}
-
-.nb-status .nb-status__item {
-  font-size: 24rpx;
-}
-
-.nb-status__item {
+.nb-ta {
+  width: 100%;
   flex: 1;
-  min-width: 0;
-  height: 80rpx;
+  min-height: 0;
+  height: auto;
   box-sizing: border-box;
   border-radius: 28rpx;
-  border: 3rpx solid var(--line-strong);
-  color: var(--text-soft);
-  font-size: 28rpx;
+  border: 2rpx solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 32rpx;
+  line-height: 1.6;
+  padding: 20rpx 28rpx;
+}
+
+.nb-ta__ph { color: var(--text-4); }
+
+.nb-veil {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  background: var(--scrim);
+}
+
+.nb-veil--clear { background: transparent; }
+
+.nb-menu {
+  position: absolute;
+  left: 28rpx;
+  top: 96rpx;
+  z-index: 9;
+  min-width: 300rpx;
+  max-height: 60%;
+  overflow-y: auto;
+  background: var(--panel-raised);
+  border: 4rpx solid var(--ink);
+  border-radius: 32rpx;
+  box-shadow: 8rpx 8rpx 0 var(--ink);
+}
+
+.nb-menu__item {
+  height: 92rpx;
+  line-height: 92rpx;
+  padding: 0 36rpx;
+  font-size: 30rpx;
+  border-bottom: 2rpx solid var(--line);
+}
+
+.nb-menu__item--on { color: var(--gold); font-weight: 700; }
+
+.nb-full {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: 0;
+  z-index: 9;
+  background: var(--panel);
+  border-radius: 48rpx 48rpx 0 0;
+  border-top: 4rpx solid var(--ink);
+  padding: 28rpx 32rpx 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
-.nb-status__item--on {
-  border: 4rpx solid var(--ink);
-  background: var(--text);
-  color: var(--ink);
-  font-weight: 700;
-}
+.nb-full__hd { flex: none; display: flex; align-items: center; }
+.nb-full__list { flex: 1; min-height: 0; margin-top: 12rpx; padding-bottom: env(safe-area-inset-bottom); }
 
-/* 面板里的按钮比页面上的小一号：一屏放得下，不挤 */
-.nb-panel .nb-chips {
-  gap: 10rpx;
-}
-
-.nb-panel .nb-chip {
-  height: 64rpx;
-  padding: 0 18rpx;
+/* 全部记录 · 按天：一天一张卡，左边一列小标签（昨夜 / 警长 / 发言 / 放逐 / 判断），右边是内容 */
+.nb-rd {
+  background: var(--panel-raised);
   border-radius: 32rpx;
-  border-width: 3rpx;
-  font-size: 26rpx;
+  padding: 24rpx 28rpx 12rpx;
+  margin-top: 20rpx;
 }
-
-.nb-panel .nb-status__item {
-  height: 64rpx;
-  border-radius: 24rpx;
-  font-size: 26rpx;
-}
-
-/* 面板里分组：每个小标题上面多 16（加上 gap 12 = 组间 28），标题和它那排按钮之间只有 gap 12 */
-.nb-panel .nb-label {
-  margin-top: 16rpx;
-}
-
-/* 出局 / 警长那排和上面的按钮同一族（胶囊、按字宽），不再五等分挤字 */
-.nb-panel .nb-status {
-  margin-top: 0;
-  flex-wrap: wrap;
-  gap: 10rpx;
-}
-
-.nb-panel .nb-status .nb-status__item {
-  flex: none;
-  padding: 0 18rpx;
-  border-radius: 32rpx;
-}
-
-.nb-panel .nb-status__item--close {
-  height: 80rpx;
-  margin-top: 16rpx;
-  font-size: 28rpx;
-}
-
-.nb-status__item--close {
-  flex: none;
-  border: 4rpx solid var(--ink);
-  background: var(--gold);
-  color: var(--ink);
+.nb-rd__hd { display: flex; align-items: center; margin-bottom: 8rpx; }
+.nb-rd__t { font-size: 34rpx; font-weight: 900; line-height: 1.3; flex: 1; }
+.nb-rd__badge {
+  font-size: 24rpx;
   font-weight: 700;
-  box-shadow: 4rpx 4rpx 0 var(--ink);
+  color: var(--gold);
+  border: 2rpx solid var(--gold);
+  border-radius: 999rpx;
+  padding: 2rpx 18rpx;
+  white-space: nowrap;
 }
+.nb-sec { display: flex; align-items: flex-start; padding: 14rpx 0; border-top: 2rpx solid var(--line); }
+.nb-sec--first { border-top: 0; }
+.nb-sec__k { flex: none; width: 76rpx; font-size: 24rpx; color: var(--text-3); line-height: 44rpx; letter-spacing: 2rpx; }
+.nb-sec__v { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 28rpx; line-height: 44rpx; }
+.nb-sec__b { font-weight: 700; color: var(--text); }
+.nb-sec__sub { font-size: 25rpx; color: var(--text-3); line-height: 1.6; }
+.nb-sec__muted { color: var(--text-3); }
+.nb-sec__note { color: var(--text-2); }
+
+.nb-no--sm { width: 44rpx; height: 44rpx; line-height: 44rpx; font-size: 24rpx; }
+
+/* 票条：底下一道浅轨道，当选 / 被放逐的那条金色 */
+.nb-vb { display: flex; align-items: center; padding: 8rpx 0; }
+.nb-vb__body { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0 16rpx; }
+.nb-vb__who { font-size: 24rpx; color: var(--text-2); line-height: 1.4; }
+.nb-vb__track { height: 10rpx; border-radius: 5rpx; background: var(--line); margin-top: 6rpx; overflow: hidden; }
+.nb-vb__fill { height: 100%; border-radius: 5rpx; background: var(--text-3); }
+.nb-vb__fill--lead { background: var(--gold); }
+.nb-vb__n { flex: none; width: 72rpx; text-align: right; font-size: 26rpx; color: var(--text-2); white-space: nowrap; }
+.nb-vb__n--lead { color: var(--gold); font-weight: 700; }
+
+.nb-say { display: flex; align-items: flex-start; padding: 6rpx 0; }
+.nb-say__body { flex: 1; min-width: 0; margin-left: 16rpx; }
+
+/* 全部记录 · 按人：跳的身份和怎么出局的是两枚小牌，每天一行，最后一行是别人怎么对他 */
+.nb-ps { display: flex; align-items: flex-start; padding: 22rpx 0; border-bottom: 2rpx solid var(--line); }
+.nb-ps__body { flex: 1; min-width: 0; margin-left: 20rpx; display: flex; flex-direction: column; font-size: 28rpx; line-height: 1.6; }
+.nb-ps--gone .nb-no { opacity: 0.45; }
+.nb-ps__tags { display: flex; flex-wrap: wrap; margin-bottom: 6rpx; }
+.nb-tag { font-size: 24rpx; font-weight: 700; border-radius: 999rpx; padding: 2rpx 18rpx; margin-right: 12rpx; line-height: 40rpx; }
+.nb-tag--gold { background: var(--gold); color: var(--ink); }
+.nb-tag--out { background: var(--line-strong); color: var(--text-2); }
+.nb-tag--badge { color: var(--gold); border: 2rpx solid var(--gold); line-height: 36rpx; }
+.nb-ps__line { padding: 2rpx 0; }
+.nb-ps__day { font-size: 24rpx; color: var(--text-3); margin-right: 16rpx; }
+.nb-ps__up { font-size: 24rpx; color: var(--moon); border: 2rpx solid var(--moon); border-radius: 999rpx; padding: 0 12rpx; margin-right: 16rpx; }
+.nb-ps__vote { color: var(--text-2); }
+.nb-ps__heard { margin-top: 6rpx; font-size: 24rpx; color: var(--text-3); }
+.nb-ps__h { margin-right: 28rpx; }
+.nb-ps__hv { color: var(--text-2); font-weight: 700; }
+
+.nb-two { display: flex; background: var(--bg); border-radius: 26rpx; padding: 6rpx; }
+.nb-two__item { height: 80rpx; line-height: 80rpx; padding: 0 32rpx; border-radius: 22rpx; font-size: 28rpx; color: var(--text-3); }
+.nb-two__item--on { background: var(--text); color: var(--ink); font-weight: 700; }
 </style>

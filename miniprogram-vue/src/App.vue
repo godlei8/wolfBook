@@ -748,6 +748,17 @@ page {
 }
 
 /* 轮到谁：外圈一层金光慢慢呼吸。只动这层光的透明度，座位大小、位置不变 */
+/* 座位上的小标签（号码、身份、刀口、票数、警徽、出局）压在发言 / 行动的呼吸光圈上面，不被光圈挡住 */
+.nt-seat__fate,
+.nt-seat__no,
+.nt-seat__role,
+.nt-seat__mate,
+.nt-seat__tag,
+.nt-seat__count,
+.nt-seat__sheriff {
+  z-index: 1;
+}
+
 .nt-seat--speaking::after {
   content: '';
   position: absolute;

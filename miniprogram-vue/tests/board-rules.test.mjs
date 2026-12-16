@@ -9,6 +9,7 @@ import {
   groupLineup,
   normalizeRuleDetail,
   pickLineupArt,
+  boardArt,
   roleAccent,
   withAlpha,
 } from '../src/utils/board-rules.js'
@@ -64,6 +65,14 @@ test('pickLineupArt falls back to the plain wolf, portraits, and villagers when 
   ])
   assert.deepEqual(art.map((item) => item.name), ['预言家', '狼人', '平民'])
   assert.equal(art[1].image, '/p/6.webp')
+})
+
+test('boardArt draws lineup cards only when the board has no background image', () => {
+  const roles = [role(1, '预言家', '好人', '神职'), role(2, '狼美人', '狼人', '功能狼'), role(3, '女巫', '好人', '神职')]
+  assert.equal(boardArt({ backgroundImage: '' }, roles).length, 3, '没背景图：三张立绘')
+  assert.equal(boardArt({}, roles, 5).length, 3)
+  assert.deepEqual(boardArt({ backgroundImage: '/bg/1.webp' }, roles), [], '有背景图：不摆卡片')
+  assert.deepEqual(boardArt({ backgroundImage: '/bg/1.webp' }, roles, 5), [])
 })
 
 test('campBreakdown counts cards per camp in a fixed order and drops empty camps', () => {

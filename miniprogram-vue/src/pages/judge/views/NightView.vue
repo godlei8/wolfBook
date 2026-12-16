@@ -330,6 +330,8 @@ function buttonClass(button) {
 .jn-tonight__faces {
   width: 200rpx;
   flex-shrink: 0;
+  /* 四只狼排成一行（再多才折行），不然最后一个角色被挤出面板 */
+  gap: 10rpx 4rpx;
 }
 
 .jn-tonight__state {

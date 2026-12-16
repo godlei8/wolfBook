@@ -1,7 +1,7 @@
 import { BASE_URL } from './config'
 import { createAuthHeader, request, uploadFile } from './request'
 import storage from './storage'
-import { campBreakdown, campSegment, groupLineup, normalizeRuleDetail, pickLineupArt, roleAccent } from '../utils/board-rules.js'
+import { boardArt, campBreakdown, campSegment, groupLineup, normalizeRuleDetail, roleAccent } from '../utils/board-rules.js'
 
 function withBaseUrl(url) {
   if (!url) return url
@@ -46,18 +46,20 @@ function normalizeBoard(board) {
   if (!board) return board
   const roles = (board.roles || []).map(normalizeBoardRole)
   const featuredRoles = (board.featuredRoles || []).map(normalizeBoardRole)
+  const backgroundImage = withBaseUrl(board.backgroundImage)
   return {
     ...board,
     coverImage: withBaseUrl(board.coverImage),
-    backgroundImage: withBaseUrl(board.backgroundImage),
+    backgroundImage,
     ruleDetail: normalizeRuleDetail(board.ruleDetail, withBaseUrl),
     roles,
     featuredRoles,
     cardDescription: board.cardDescription || board.summary || '',
     lineupSummary: board.lineupSummary || buildLineupSummary(roles),
     cardRoles: buildCardRoles(roles, featuredRoles),
-    lineupArt: pickLineupArt(roles.length ? roles : featuredRoles),
-    heroArt: pickLineupArt(roles.length ? roles : featuredRoles, 5),
+    // 配了背景图就只用背景图，没配才摆阵容立绘
+    lineupArt: boardArt({ backgroundImage }, roles.length ? roles : featuredRoles),
+    heroArt: boardArt({ backgroundImage }, roles.length ? roles : featuredRoles, 5),
     campSegments: campBreakdown(roles.length ? roles : featuredRoles),
     lineupGroups: groupLineup(roles),
   }

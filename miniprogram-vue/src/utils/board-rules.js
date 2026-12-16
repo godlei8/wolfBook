@@ -83,6 +83,11 @@ export function campBreakdown(roles) {
  * 立绘优先用 fullIllustration，没有时退回头像；一张图都没有的角色不参与。
  * 返回按「左、中、右」排好的数组，可能少于三张。
  */
+/** 板子顶部的阵容立绘：配了背景图就只用背景图，不摆卡片；没配才摆（列表卡片三张、详情和首页推荐五张）。 */
+export function boardArt(board, roles, limit = 3) {
+  return board?.backgroundImage ? [] : pickLineupArt(roles, limit)
+}
+
 export function pickLineupArt(roles, limit = 3) {
   const candidates = (Array.isArray(roles) ? roles : [])
     .filter(Boolean)

@@ -5,6 +5,8 @@ import { MAX_DAYS, createNote, dayOf, seatOf } from './model.js'
 import { boardFacts } from './list.js'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// 这些阶段里当天早上的死讯还没公布（夜里、第一天的警长竞选）
+const BEFORE_DAWN = ['night_action', 'sheriff_signup', 'sheriff_speech', 'sheriff_vote', 'sheriff_pk']
 
 /** 这个房间里我的那条笔记的 id：跟房间和座位走（开局后座位不变）。没入座返回空串。 */
 export function roomNoteId(snapshot) {
@@ -38,6 +40,7 @@ function electionOf(round, current) {
     votes: (sheriff.tallies || []).map((tally) => ({ target: tally.targetSeatNo, voters: [...(tally.voterSeatNos || [])] })),
     elected: sheriff.electedSeatNo || 0,
     lost: sheriff.lost === true,
+    open: false,
   }
 }
 
@@ -51,12 +54,16 @@ function outsOf(round) {
     if (skill.kind === 'hunter_shot' && skill.targetSeatNo) outs[skill.targetSeatNo] = outs[skill.targetSeatNo] === 'night' ? 'night' : 'shot'
     else if (skill.kind === 'self_destruct' && skill.actorSeatNo) outs[skill.actorSeatNo] = 'boom'
     else if (skill.kind === 'force_out' && (skill.targetSeatNo || skill.actorSeatNo)) outs[skill.targetSeatNo || skill.actorSeatNo] = 'force'
+    // 骑士决斗：对方是狼人对方出局，是好人骑士自己出局（roles/骑士.md）
+    else if (skill.kind === 'duel' && skill.actorSeatNo && skill.targetSeatNo) outs[skill.result === 'wolf' ? skill.targetSeatNo : skill.actorSeatNo] = 'duel'
+    // 狼美人白天出局，被她魅惑的人殉情（夜里殉情的在昨夜死讯里）
+    else if (skill.kind === 'martyr' && skill.targetSeatNo && outs[skill.targetSeatNo] !== 'night') outs[skill.targetSeatNo] = 'martyr'
   }
   return outs
 }
 
 /**
- * 把快照里的公开信息并进笔记：昵称、警长、记到第几天、每天的死讯、警长竞选和放逐票型、谁怎么出局的。
+ * 把快照里的公开信息并进笔记：昵称、警长（也记在当天，往回翻时用）、记到第几天、每天的死讯、警长竞选和放逐票型、谁怎么出局的。
  * 我自己的标记（我猜他是、他说自己是、发言摘要、判断）不动。没有新东西时原样返回同一份笔记。
  */
 export function syncFromSnapshot(note, snapshot) {
@@ -78,6 +85,7 @@ export function syncFromSnapshot(note, snapshot) {
 
   const dayData = { ...note.dayData }
   let days = Math.max(note.days, Math.min(MAX_DAYS, Number(snapshot.currentDay) || 1))
+  const currentDay = Number(snapshot.currentDay) || 0
   for (const round of snapshot.rounds || []) {
     const day = Number(round?.dayNo)
     if (!day || day > MAX_DAYS) continue
@@ -92,8 +100,18 @@ export function syncFromSnapshot(note, snapshot) {
       exiled: exile.map((item) => item?.eliminatedSeatNo).find(Boolean) || 0,
       election: electionOf(round, dayOf(note, day).election),
     }
+    // 那天早上的死讯公布了、没人出局，就是平安夜（不记的话「全部记录」里会一直写「还没公布」）
+    const announced = snapshot.roomStatus === 'finished' || day < currentDay || !BEFORE_DAWN.includes(snapshot.currentPhase)
+    if (announced) data.peace = !data.dead.length
     if (!same(dayOf(note, day), dayOf({ ...note, dayData: { ...dayData, [day]: data } }, day))) dayData[day] = data
     for (const [no, out] of Object.entries(outsOf(round))) patch(Number(no), { out, outDay: day })
+  }
+
+  const today = Math.min(MAX_DAYS, Number(snapshot.currentDay) || 0)
+  if (today) {
+    const current = dayOf({ ...note, dayData }, today)
+    const sheriff = Number(snapshot.sheriffSeatNo) || 0
+    if (current.sheriff !== sheriff) dayData[today] = { ...current, sheriff }
   }
 
   const next = { ...note, days, seats, dayData }

@@ -2,7 +2,7 @@
 // 电子法官房间页（新流程房间）。页面只管：拉快照和轮询、导航栏、暂停遮罩、把快照交给当前视图组件。
 // 画面上的判断都在 utils/judge/ 下的纯函数里；视图组件放在 ./views/，页面里只嵌一层。
 // 旧流程房间（线上旧版小程序建的，autoJudge = false）跳到 room-legacy 的旧主持台。
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onHide, onLoad, onShareAppMessage, onShow, onUnload } from '@dcloudio/uni-app'
 import NavBar from '../../components/NavBar.vue'
 import LobbyView from './views/LobbyView.vue'
@@ -32,7 +32,10 @@ import { showActionSheet, showModal } from '../../utils/dialog.js'
 import userData from '../../services/user-data'
 import { decodeNote, encodeNote, isNoteV2 } from '../../utils/notes/model.js'
 import { createRoomNote, roomNoteId, syncFromSnapshot } from '../../utils/notes/sync.js'
-import { roomSpeaker } from '../../utils/notes/speech.js'
+import { roomStage } from '../../utils/notes/speech.js'
+import { NOTE_BACKDROP, roleIcons } from '../../utils/notes/board.js'
+import { boardFacts } from '../../utils/notes/list.js'
+import { getNavInsets } from '../../utils/nav.js'
 import { createNoteSaver } from '../../utils/notes/saver.js'
 import NtDialogHost from '../../components/NtDialogHost.vue'
 
@@ -92,7 +95,8 @@ const hasBar = computed(() => view.value === 'lobby' || hasJudgeBar.value || hos
 const logOpen = ref(false)
 
 // 对局笔记（入座的玩家才有，法官没有）：第一次点开才建，建了之后每次快照把公开信息并进去（utils/notes/sync.js，
-// 只读全场都看得到的字段）。夜里每换一步面板自动收起——所有人一样，免得有技能的人埋头记笔记错过自己的行动。
+// 只读全场都看得到的字段）。圆桌跟着房间走到哪一步（utils/notes/speech.js 的 roomStage）。
+// 夜里每换一步面板自动收起——所有人一样，免得有技能的人埋头记笔记错过自己的行动。
 const NOTE_FLAG = 'wolfbook_room_note:'
 const roomNote = ref(null)
 const notesOpen = ref(false)
@@ -107,7 +111,16 @@ const noteNames = computed(() => Object.fromEntries(
 const noteAvatars = computed(() => Object.fromEntries(
   (snapshot.value?.players || []).filter((player) => player.seatNo && player.avatar).map((player) => [player.seatNo, player.avatar]),
 ))
-const noteSpeaker = computed(() => roomSpeaker(snapshot.value))
+const noteLive = computed(() => roomStage(snapshot.value))
+const noteIcons = computed(() => roleIcons(board.value))
+const noteSpecials = computed(() => boardFacts(board.value).specials)
+// 桌子后面虚化的背景：板子配了背景图用它，自定义板子和没配的用月夜场景图
+const noteBackdrop = computed(() => board.value?.backgroundImage || NOTE_BACKDROP)
+// 面板盖到导航栏下面为止：上面留着房间的导航栏，微信胶囊不压住「收起」
+const notesSheetStyle = (() => {
+  const insets = getNavInsets()
+  return { height: `calc(100vh - ${insets.statusBar + insets.navBar}px)` }
+})()
 
 async function loadRoomNote(id) {
   try {
@@ -140,35 +153,7 @@ async function openNotes() {
     }
     notesBusy = false
   }
-  notesTop.value = 0
-  notesScroll = 0
-  notesHome = null
   notesOpen.value = true
-}
-
-// 笔记面板自己滚：点开的座位被座位面板挡住时，往上滚一点让那一排停在面板上方
-const notesTop = ref(0)
-let notesScroll = 0
-function onNotesScroll(event) {
-  notesScroll = event.detail?.scrollTop || 0
-}
-let notesHome = null
-function scrollNotesTo(value) {
-  // scroll-top 要先对上现在的位置再改，不然同一个值不会再滚
-  notesTop.value = notesScroll
-  nextTick(() => {
-    notesTop.value = value
-  })
-}
-function onNotesReveal(delta) {
-  if (notesHome === null) notesHome = notesScroll
-  scrollNotesTo(notesScroll + delta)
-}
-// 座位面板收起：滚回点开之前的位置
-function onNotesSettle() {
-  if (notesHome === null) return
-  scrollNotesTo(notesHome)
-  notesHome = null
 }
 
 function onNoteChange(next) {
@@ -753,34 +738,26 @@ onUnload(() => {
 
     <!-- 对局笔记：和「记录」同级的底部面板。公开信息自动记，自己只点判断 -->
     <view v-if="notesOpen && roomNote" class="jr-sheet nt-anim-fade" @tap="notesOpen = false">
-      <scroll-view
-        class="jr-notes nt-anim-rise"
-        scroll-y
-        scroll-with-animation
-        :show-scrollbar="false"
-        :scroll-top="notesTop"
-        @scroll="onNotesScroll"
-        @tap.stop
-      >
-        <view class="jr-notes__body">
-          <view class="jr-notes__head">
-            <text class="jr-notes__title serif">对局笔记</text>
-            <text class="jr-notes__close" @tap="notesOpen = false">收起</text>
-          </view>
+      <view class="jr-notes nt-anim-rise" :style="notesSheetStyle" @tap.stop>
+        <view class="jr-notes__head">
+          <text class="jr-notes__title serif">对局笔记</text>
+          <text class="jr-notes__close" @tap="notesOpen = false">收起</text>
+        </view>
+        <view class="jr-notes__board">
           <NotesBoard
             room
             :note="roomNote"
+            :live="noteLive"
             :me="snapshot.selfPlayer.seatNo"
-            :speaking="noteSpeaker"
             :names="noteNames"
             :avatars="noteAvatars"
-            :today="snapshot.currentDay || 1"
+            :icons="noteIcons"
+            :specials="noteSpecials"
+            :backdrop="noteBackdrop"
             @change="onNoteChange"
-            @reveal="onNotesReveal"
-            @settle="onNotesSettle"
           />
         </view>
-      </scroll-view>
+      </view>
     </view>
 
     <NtDialogHost />
@@ -910,28 +887,28 @@ onUnload(() => {
 
 
 .jr-notes {
-  /* 几乎占满：上面留一条能看到牌桌、点一下收起 */
-  height: 94vh;
+  /* 盖到导航栏下面（高度在 notesSheetStyle），上面露出房间导航栏，点一下收起；里面的圆桌一屏放下、不滚 */
   box-sizing: border-box;
   background: var(--bg);
   border-top: 4rpx solid var(--ink);
   border-radius: 48rpx 48rpx 0 0;
-}
-
-.jr-notes__body {
-  box-sizing: border-box;
-  /* 左右 40：和笔记页、点开座位的面板同一条边线；标题栏到内容 28 */
-  padding: 24rpx 40rpx calc(env(safe-area-inset-bottom) + 40rpx);
   display: flex;
   flex-direction: column;
-  gap: 28rpx;
+  overflow: hidden;
 }
 
 .jr-notes__head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20rpx;
+  padding: 20rpx 32rpx 0;
+}
+
+.jr-notes__board {
+  flex: 1;
+  min-height: 0;
 }
 
 .jr-notes__title {

@@ -219,14 +219,14 @@ def main():
                         note_page.get_by_text("笔记", exact=True).first.click()
                         shot("37-房间里的笔记", note_page, 1500)
                         try:
-                            # 发言快捷条上记一笔（划水），快捷条里显示已记的；再点开一个座位看面板
-                            note_page.locator(".nb-dock .nb-chip").get_by_text("划水", exact=True).first.click()
-                            shot("38-房间笔记-快捷条记了一笔", note_page, 1200)
-                            # 点开 12 号并标成狼：看两位数号码 + 头像 + 猜测小方块一行放不放得下，面板打开时只圈点开的座位
+                            # 圆桌停在正在发言的人身上：记他踩 12 号、划水，桌上连出一条线
                             note_page.locator(".nb-seat").nth(11).click()
-                            note_page.wait_for_timeout(800)
-                            note_page.locator(".nb-panel .nb-guess").get_by_text("狼人", exact=True).first.click()
-                            shot("39-房间笔记-座位面板", note_page, 1500)
+                            note_page.locator(".nb-chip").get_by_text("划水", exact=True).first.click()
+                            shot("38-房间笔记-记了一笔", note_page, 1200)
+                            # 盘狼：把 12 号涂成狼，看头像 + 号码 + 昵称放不放得下
+                            note_page.locator(".nb-seg__item").get_by_text("盘狼", exact=True).first.click()
+                            note_page.locator(".nb-seat").nth(11).click()
+                            shot("39-房间笔记-盘狼", note_page, 1500)
                         except Exception as error:  # 截图辅助，失败不影响整局
                             print("note shots skipped:", error, flush=True)
                         open_room(note_page, room_id)
