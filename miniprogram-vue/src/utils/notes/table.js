@@ -293,6 +293,13 @@ function walk(N, ui, from, list) {
   }
   return 0
 }
+// 这天发过言的人按发言的先后排，没记进先后的（房间里没跟上的）按号码排在后面
+export function bySpeakOrder(N, d, seats) {
+  const spoke = day(N, d).spoke
+  const at = (no) => (spoke.includes(no) ? spoke.indexOf(no) : spoke.length + no)
+  return [...seats].sort((a, b) => at(a) - at(b))
+}
+
 const unspoken = (N, ui) => alive(N, ui.day).filter((no) => !day(N, ui.day).spoke.includes(no))
 function nextSpeaker(N, ui) {
   const spoke = day(N, ui.day).spoke
@@ -872,7 +879,7 @@ function trayView(N, ui, ctx) {
   }
 
   if (ui.stage === 'say' && !ui.sp) {
-    const rows = all(N).filter((no) => hasSpeech(speechOf(N, ui.day, no)))
+    const rows = bySpeakOrder(N, ui.day, all(N).filter((no) => hasSpeech(speechOf(N, ui.day, no))))
     t.title = `第 ${ui.day} 天的发言`
     t.list = rows.map((no) => {
       const x = speechOf(N, ui.day, no)

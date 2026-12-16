@@ -1,6 +1,6 @@
 // 对局笔记的「全部记录」（纯函数，有单测）：按天看（每天的昨夜、警长竞选、每人说了什么、放逐票型、我的判断），
 // 按人看（每人跳了什么、怎么出局的、每天说了什么投了谁、上警 / 退水、谁踩过 / 保过他、他得过几票）。
-import { OUT_TEXT, dayOuts, electionDone, rank, seatsText as nums, sheriffOn, speechOf, speechWords, voteDone, workCopy } from './table.js'
+import { OUT_TEXT, bySpeakOrder, dayOuts, electionDone, rank, seatsText as nums, sheriffOn, speechOf, speechWords, voteDone, workCopy } from './table.js'
 import { guessOptions } from './board.js'
 
 // 我标的颜色：特殊狼按狼、第三方按第三方
@@ -37,8 +37,7 @@ export function recapByDay(note, { room = false } = {}) {
         bars: voteBars(N, e.votes, true, d, true, e.elected),
       }
       : null
-    const speeches = range(N.playerCount)
-      .filter((no) => has(speechOf(N, d, no)))
+    const speeches = bySpeakOrder(N, d, range(N.playerCount).filter((no) => has(speechOf(N, d, no))))
       .map((no) => {
         const x = speechOf(N, d, no)
         return { no, tone: toneOf(N, N.seats[no].guess), words: speechWords(N, x), quote: x.text }

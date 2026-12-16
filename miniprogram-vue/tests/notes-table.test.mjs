@@ -220,7 +220,7 @@ test('theRecapByDayAndBySeat', () => {
   ;({ note: n, ui } = run(n, ui, [['stage', 'vote'], seat(2), seat(1), seat(4), seat(3), ['restab'], ['vodone']]))
   const [day1] = recapByDay(n)
   assert.equal(day1.title, '第 1 天')
-  assert.deepEqual(day1.speeches.map((s) => [s.no, s.words.map((w) => w.text)]), [[1, ['站边 4', '踩 2']], [4, ['金水 2']]])
+  assert.deepEqual(day1.speeches.map((s) => [s.no, s.words.map((w) => w.text)]), [[4, ['金水 2']], [1, ['站边 4', '踩 2']]], '4 号先说的排前面')
   assert.deepEqual([day1.vote.title, day1.vote.bars[0].count, day1.vote.abstain], ['2 号被放逐', '3 票', '弃票 2、5、6'])
   assert.deepEqual(day1.vote.bars.map((b) => b.lead), [true], '被放逐的那条是金色')
   assert.deepEqual(day1.night, { text: '没记', muted: true }, '昨夜单独一格，没记的变淡')
@@ -419,6 +419,15 @@ test('afterReopeningTheNoteNextSpeakerKeepsTheDirectionTheyWereSpeakingIn', () =
   assert.equal(b.ui.sp, 10)
   // 没退出时照样往小走
   assert.equal(run(a.note, a.ui, [['next']]).ui.sp, 10)
+})
+
+test('theDaysSpeechListFollowsTheOrderTheySpokeNotSeatNumbers', () => {
+  // 从 9 号开始、号码从大到小：9 → 8 → 7，「第 1 天的发言」和按天看都按这个先后排
+  const note = fresh(12)
+  const start = { ...initialUi(note), pick: '', stage: 'say' }
+  const { note: n, ui } = run(note, start, [['dir', '-1'], ['first', '9'], seat(1), ['next'], seat(2), ['next'], seat(3)])
+  assert.deepEqual(tableView(n, { ...ui, sp: 0 }).tray.list.map((r) => r.no), [9, 8, 7])
+  assert.deepEqual(recapByDay(n)[0].speeches.map((s) => s.no), [9, 8, 7])
 })
 
 test('aClaimIsWrittenIntoThatDaysSpeech', () => {
