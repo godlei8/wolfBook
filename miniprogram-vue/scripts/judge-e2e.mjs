@@ -1,6 +1,8 @@
 // 电子法官联调脚本：用多个 Mock 账号真打本地后端（start-backend-dev.ps1，test profile 任意 code 都能登录）跑完整局，
 // 每一轮把每个人的快照交给小程序的视图逻辑（utils/judge/*），检查零场外和请求格式。只对本地跑。
-// 用法：node scripts/judge-e2e.mjs [http://127.0.0.1:8088] [observer|joined|wolfking|explode|mechwolf|both]（both 五局都跑；
+// 用法：node scripts/judge-e2e.mjs [http://127.0.0.1:8088] [observer|joined|wolfking|explode|mechwolf|guard9|beauty|both|board:<板子名>]（both 七局都跑；
+// board:<板子名>：对任意一个本地上架的板子模拟对局，不用改脚本。人数取板子的；支持级别 full 时先打一局无法官（好人把狼投出去），
+// 再打一局有法官（所有人都投好人，狼人必须赢）；不是 full 的板子只打有法官那一局。打完打印第一夜实际走的步骤，拿去和规则文件的夜间顺序对。
 // 狼王守卫要先在本地库跑 deploy/sql/2026-11-02-wolf-king-mechanic.sql，机械狼通灵师要先跑 deploy/sql/2026-11-12-mech-wolf-psychic-mechanic.sql）
 // explode：无法官预女猎白，第一天两只狼上警、警上一只自爆（竞选推迟），第二天另一只再爆（警徽流失）。
 // mechwolf：无法官机械狼通灵师，机械狼首夜学一个人的技能，之后按学到的技能行动、狼人死光后带刀；通灵师每晚查验。
@@ -52,7 +54,9 @@ async function login(code) {
 
 async function findBoard(keyword) {
   const list = await call(null, '/api/boards?page=1&size=50')
-  const card = (list.data.list || []).find((board) => board.name.includes(keyword))
+  // 先找名字完全一样的，再找包含的（板子名互相包含时不会拿错）
+  const cards = list.data.list || []
+  const card = cards.find((board) => board.name === keyword) || cards.find((board) => board.name.includes(keyword))
   if (!card) throw new Error(`没有找到「${keyword}」板子`)
   return (await call(null, `/api/boards/${card.id}`)).data
 }
@@ -86,10 +90,16 @@ function aliveWolfSeats(snaps) {
     .map((p) => p.seatNo)
 }
 
-async function runGame({ mode, keyword, count, explode = false, duel = false }) {
-  console.log(`\n=== ${mode === 'observer' ? '有法官' : '无法官'} · ${keyword} · ${count} 人${explode ? ' · 自爆' : ''}${duel ? ' · 决斗' : ''} ===`)
+async function runGame({ mode, keyword, count, explode = false, duel = false, wolfWin = false }) {
+  console.log(`\n=== ${mode === 'observer' ? '有法官' : '无法官'} · ${keyword} · ${count} 人${explode ? ' · 自爆' : ''}${duel ? ' · 决斗' : ''}${wolfWin ? ' · 狼人赢的打法' : ''} ===`)
+  // 第一夜实际走的步骤（步骤下标 → 角色名），打完和规则文件的夜间顺序对
+  const firstNight = new Map()
+  let firstNightTotal = 0
   let explosions = 0
   let dueled = false
+  // 白狼王自爆带人（roles/白狼王.md）：阵容里有白狼王就在第一个白天发言时用一次，记下谁带走了谁
+  let taker = 0
+  let taken = 0
   const run = Date.now().toString(36)
   const board = await findBoard(keyword)
   const host = await login(`e2e-${run}-host`)
@@ -134,6 +144,10 @@ async function runGame({ mode, keyword, count, explode = false, duel = false }) 
       lastPhase = phaseKey
     }
     seen.add(view)
+    if (view === 'night' && hostSnap.currentDay === 1 && hostSnap.currentStep) {
+      firstNight.set(hostSnap.currentStep.index, hostSnap.currentStep.roleName)
+      firstNightTotal = hostSnap.currentStep.total
+    }
     // 逐个拉快照时可能正好跨过换步骤，只比较和房主同一步的快照
     const stepOf = (s) => `${s.roomStatus}-${s.currentDay}-${s.currentPhase}-${s.currentStep?.index ?? ''}`
     const sameStep = snaps.map((s) => stepOf(s) === stepOf(hostSnap))
@@ -153,6 +167,16 @@ async function runGame({ mode, keyword, count, explode = false, duel = false }) 
       if (log.people.some((row) => !row.role)) fail('结束后按人看有人没身份')
       if (explode && !rows.some((row) => row.day?.events.some((event) => event.tag === '自爆'))) fail('对局记录里没有自爆')
       if (duel && !rows.some((row) => row.day?.events.some((event) => event.tag === '决斗'))) fail('对局记录里没有决斗')
+      if (taker) {
+        const events = rows.flatMap((row) => row.day?.events || [])
+        if (!events.some((event) => event.tag === '自爆' && event.a?.seatNo === taker)) fail(`对局记录里没有 ${taker} 号（白狼王）自爆`)
+        if (!taken) fail(`${taker} 号（白狼王）自爆后没有带走人`)
+        else if (!events.some((event) => event.tag === '技能' && event.a?.seatNo === taker && event.b?.seatNo === taken)) fail(`对局记录里没有 ${taker} 号带走 ${taken} 号`)
+        else console.log(`白狼王：${taker} 号自爆，带走 ${taken} 号`)
+      }
+      const order = [...firstNight.entries()].sort((a, b) => a[0] - b[0]).map((entry) => entry[1])
+      console.log(`第一夜顺序：${order.join(' → ')}${order.length < firstNightTotal ? `（共 ${firstNightTotal} 步，有 ${firstNightTotal - order.length} 步没采到）` : ''}`)
+      if (wolfWin && !verdict.title.includes('狼人')) fail(`所有人都投好人，应该狼人赢，实际：${verdict.title}`)
       return
     }
     if (hostSnap.judgeViewer) {
@@ -185,7 +209,8 @@ async function runGame({ mode, keyword, count, explode = false, duel = false }) 
         } else if (panel.kind === 'witch') button = panel.buttons.find((b) => b.action === 'none')
         else if (panel.kind === 'seer' || panel.kind === 'psychic') button = nightPanel(s, alive.find((seat) => seat !== s.selfPlayer.seatNo)).buttons[0]
         else if (panel.kind === 'guard') {
-          const pick = alive.find((seat) => seat !== s.nightInfo?.lastGuardSeat)
+          // 从号码最大的守：狼队刀号码最小的好人，同一套挑法会每晚守中刀口、一整局都是平安夜，测不到夜里的死因
+          const pick = [...alive].reverse().find((seat) => seat !== s.nightInfo?.lastGuardSeat)
           button = nightPanel(s, pick).buttons.find((b) => !b.disabled)
         } else if (panel.kind === 'charm') {
           // 狼美人：魅惑一个好人（不能是自己，也不能是昨晚那个）
@@ -201,7 +226,15 @@ async function runGame({ mode, keyword, count, explode = false, duel = false }) 
         const panel = pendingPanel(snaps[i], 0)
         // 遗言全场可见，但只有本人和房主有按钮：交一次就够
         if (panel.kind === 'waiting' || !panel.buttons.length) continue
-        const chosen = panel.needsTarget ? pendingPanel(snaps[i], panel.targets[0]).buttons[0] : panel.buttons[0]
+        const self = snaps[i].selfPlayer?.seatNo
+        // 狼这边带人（狼王开枪、白狼王自爆带人）挑一个好人
+        const pick = (wolves.includes(self) && panel.kind === 'hunter_shot' && panel.targets.find((seat) => !wolves.includes(seat))) || panel.targets[0]
+        const chosen = panel.needsTarget ? pendingPanel(snaps[i], pick).buttons[0] : panel.buttons[0]
+        if (self === taker && panel.kind === 'hunter_shot') {
+          if (panel.title !== '自爆带走一人') fail(`白狼王自爆后的面板应该是带人：${panel.title}`)
+          if (snaps.some((s, j) => j !== i && !s.judgeViewer && s.pending)) fail('白狼王选带谁的时候，别的玩家拿到了待办')
+          taken = chosen.target
+        }
         await act(everyone[i], `/api/judge/rooms/${roomId}/skill`, { decision: chosen.decision, targetSeatNo: chosen.target }, `skill ${panel.kind}`)
         if (panel.kind === 'last_words') break
       }
@@ -247,13 +280,22 @@ async function runGame({ mode, keyword, count, explode = false, duel = false }) 
       }
     } else if (view === 'announce') {
       // 停 5 秒自动开始发言 / 天黑；有法官时法官提前推进
-      if (!announcePanel(hostSnap).hint) fail('天亮公布没有倒计时提示')
+      if (!hostSnap.phaseDeadline) fail('天亮公布没有倒计时')
       for (let i = 0; i < everyone.length; i += 1) {
         const panel = announcePanel(snaps[i])
         if (panel.canChooseOrder && !panel.chosenOrder) await act(everyone[i], `/api/judge/rooms/${roomId}/sheriff`, { speechOrder: panel.orderOptions[1].value }, 'speech order')
       }
       await advanceOrWait(host, roomId, hostSnap, hostSnap.nightNext ? 'start_night' : 'start_speech')
     } else if (view === 'speech') {
+      // 阵容里有白狼王：第一个白天发言时自爆，接着在待办里带走一个好人
+      const king = taker ? -1 : snaps.findIndex((s) => s.selfPlayer?.mechanic === 'white_wolf_king' && identityCard(s, board)?.canSelfDestruct)
+      if (king >= 0 && wolves.length > 1) {
+        taker = snaps[king].selfPlayer.seatNo
+        const result = await act(everyone[king], `/api/judge/rooms/${roomId}/self-destruct`, undefined, 'self-destruct')
+        if (result.data?.pending?.kind !== 'hunter_shot') fail(`白狼王自爆后应该直接选带人的目标：${JSON.stringify(result.data?.pending)}`)
+        console.log(`  ${taker} 号（白狼王）自爆：${result.data?.latestAnnouncement || ''}`)
+        continue
+      }
       // 决斗局：骑士白天决斗一只狼（只报狼人 / 好人，出狼直接天黑）
       const knight = duel && !dueled ? snaps.findIndex((s) => identityCard(s, board)?.canDuel) : -1
       if (knight >= 0 && wolves.length) {
@@ -271,7 +313,11 @@ async function runGame({ mode, keyword, count, explode = false, duel = false }) 
       for (let i = 0; i < everyone.length; i += 1) {
         const panel = votePanel(snaps[i])
         if (!panel.canVote || panel.voted) continue
-        const target = panel.targets.find((seat) => wolves.includes(seat)) ?? panel.targets[0]
+        // 平常把狼投出去；狼人赢的打法里所有人都投好人（不投自己）
+        const self = snaps[i].selfPlayer?.seatNo
+        const target = (wolfWin
+          ? panel.targets.find((seat) => !wolves.includes(seat) && seat !== self)
+          : panel.targets.find((seat) => wolves.includes(seat))) ?? panel.targets[0]
         await act(everyone[i], `/api/judge/rooms/${roomId}/vote`, { targetSeatNo: target }, 'vote')
       }
     } else if (view === 'voteResult') {
@@ -350,6 +396,18 @@ if (MODE === 'both' || MODE === 'explode') games.push({ mode: 'joined', keyword:
 if (MODE === 'both' || MODE === 'mechwolf') games.push({ mode: 'joined', keyword: '机械狼通灵师', count: 12 })
 if (MODE === 'both' || MODE === 'guard9') games.push({ mode: 'joined', keyword: '守卫九人局', count: 9 })
 if (MODE === 'both' || MODE === 'beauty') games.push({ mode: 'joined', keyword: '狼美人骑士', count: 12, duel: true })
+if (MODE.startsWith('board:')) {
+  const keyword = MODE.slice('board:'.length)
+  const board = await findBoard(keyword)
+  console.log(`板子「${board.name}」：${board.playerCount} 人，支持级别 ${board.judgeSupportLevel}`)
+  if (board.judgeSupportLevel === 'full') games.push({ mode: 'joined', keyword: board.name, count: board.playerCount })
+  else console.log('不是 full：开不了无法官房，只打有法官那一局；没机制的角色系统不结算')
+  games.push({ mode: 'observer', keyword: board.name, count: board.playerCount, wolfWin: true })
+}
+if (!games.length) {
+  console.log(`没有这个模式：${MODE}`)
+  process.exit(1)
+}
 for (const game of games) await runGame(game)
 console.log(`\n走过的视图：${[...seen].join(' ')}；房主播报台词出现 ${narrations} 次`)
 console.log(problems.length ? `\n${problems.length} 个问题` : '\n没有发现问题')

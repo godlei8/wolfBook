@@ -298,7 +298,7 @@
     - `record JudgeNightInfoView(List<Integer> teammateSeats, List<JudgeWolfPickView> wolfPicks, Integer knifeSeat, Integer checkedSeat, String checkResult)`；`record JudgeWolfPickView(int seatNo, Integer targetSeatNo)`。
     - `teammateSeats`：查看者是狼队机制（活着或死了都给，整局可见）时，其他狼队座位；否则空列表。
     - `wolfPicks`：当前是狼队那一步且查看者是活着的狼队时，每只活狼的当前选择（没选为 null）；其他时候空列表。
-    - `knifeSeat`：当前是女巫那一步、查看者是活着的女巫时，`phase_data.knifeSeat`（空刀为 null）；解药用完照给（§12 按官方每晚告知）。
+    - `knifeSeat` 的可见性遵循[女巫规则](../../judge/house-rules/roles/女巫.md)。只有还持有解药的女巫才能在自己的步骤看到刀口。
     - `checkedSeat` / `checkResult`：查看者是预言家且今晚已提交查验时，目标和「好人」/「狼人」（提交后立刻可见，不等天亮）。
   - 法官观察者的 `nightInfo` 为 null（他已经有 `nightActions` 全量）。
 

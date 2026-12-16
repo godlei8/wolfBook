@@ -76,7 +76,7 @@ test('tappingASeatMovesOrAsksToSwap', () => {
   const me = seat(2, true, { self: true })
   const snapshot = room({ self: me, players: [seat(1, false), me] })
   assert.deepEqual(seatTap(snapshot, 3), { action: 'move', seatNo: 3, confirm: '' }, '空位直接坐')
-  assert.deepEqual(seatTap(snapshot, 1), { action: 'request', seatNo: 1, confirm: '申请和 1 号 P1 换座？对方 30 秒内同意才会换。' })
+  assert.deepEqual(seatTap(snapshot, 1), { action: 'request', seatNo: 1, confirm: '申请和 1 号 P1 换座？' })
   assert.equal(seatTap(snapshot, 2), null, '点自己的座位没反应')
   const asked = room({ self: me, players: [seat(1, false), me], extra: { seatSwap: { outgoing: { seatNo: 1, nickname: 'P1', deadline: '2026-11-12T20:00:30' } } } })
   assert.deepEqual(seatTap(asked, 1), { action: 'cancel', seatNo: 1, confirm: '撤回和 1 号的换座申请？' })

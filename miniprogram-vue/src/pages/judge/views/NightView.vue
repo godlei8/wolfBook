@@ -11,7 +11,7 @@ import { tonightRows } from '../../../utils/judge/judge-bar.js'
 import { judgeNightAlert } from '../../../utils/judge/judge-desk.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
-import { seatFaces } from '../../../utils/judge/seat-face.js'
+import { seatFaces, seatLine } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -59,6 +59,11 @@ function faces(seats) {
   return seatFaces(props.snapshot, seats)
 }
 
+// 带座位号的一句话拆成文字和头像（seat-face.js 的 seatLine），不只写数字
+function line(text) {
+  return seatLine(props.snapshot, text)
+}
+
 function playerOf(seatNo) {
   return (props.snapshot.players || []).find((player) => player.seatNo === seatNo) || null
 }
@@ -71,7 +76,7 @@ function initialOf(seatNo) {
 useStageFit(props, emit, () => layout.value.cardHeight)
 
 function seatClass(seat) {
-  return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
+  return { 'nt-seat--dim': seat.dim && !seat.dead, 'nt-seat--gone': seat.dim && seat.dead, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
 }
 
 function tapSeat(seat) {
@@ -117,6 +122,7 @@ function buttonClass(button) {
             <view v-else class="nt-token__text nt-seat__text">{{ seat.initial }}</view>
           </view>
           <text class="nt-seat__no">{{ seat.seatNo }}</text>
+          <text v-if="seat.fate" class="nt-seat__fate">{{ seat.fate }}</text>
           <text v-if="seat.role" class="nt-seat__role" :style="{ backgroundColor: seat.roleColor }">{{ seat.role }}</text>
           <view v-if="seat.mate" class="nt-seat__mate" />
           <text v-if="seat.tag" class="nt-seat__tag" :class="seat.tagKind ? `nt-seat__tag--${seat.tagKind}` : ''">{{ seat.tag }}</text>
@@ -150,9 +156,9 @@ function buttonClass(button) {
               <view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view>
             </block>
           </view>
-          <text class="jn-tonight__state">{{ row.state }}</text>
+          <view class="nt-line jn-tonight__state"><block v-for="part in line(row.state)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
         </view>
-        <text v-if="alert" class="jd-alert">{{ alert }}</text>
+        <view v-if="alert" class="nt-line jd-alert"><block v-for="part in line(alert)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
       </view>
       <view v-else-if="panel" class="nt-panel nt-game__panel jn-panel">
         <!-- 每个角色一块：上面一行小字说这是什么，下面是主角（座位头像 + 号码 + 印章，或者一句话），再是角色自己的东西；按钮贴底 -->
@@ -200,7 +206,7 @@ function buttonClass(button) {
               <image class="jn-vial__img" :src="potionImage(potion)" mode="aspectFit" />
               <view class="jn-vial__text">
                 <text class="jn-vial__name serif">{{ potion.name }}</text>
-                <text class="jn-vial__note">{{ potion.note }}</text>
+                <view class="nt-line jn-vial__note"><block v-for="part in line(potion.note)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
               </view>
             </view>
           </view>
@@ -219,8 +225,7 @@ function buttonClass(button) {
             </view>
           </view>
           <block v-else>
-            <text class="jn-prompt serif">{{ panel.kind === 'psychic' ? '看一名玩家的具体身份' : '看一名玩家是好人还是狼人' }}</text>
-            <text class="jn-tip">点两侧的座位，再点下面的「查验」</text>
+            <text class="jn-prompt serif">选一名玩家查验</text>
           </block>
         </block>
         <block v-else-if="panel.kind === 'guard' || panel.kind === 'charm'">
@@ -237,14 +242,13 @@ function buttonClass(button) {
           </view>
           <text v-else-if="panel.done" class="jn-prompt jn-prompt--muted serif">{{ panel.done }}</text>
           <block v-else>
-            <text class="jn-prompt serif">{{ panel.kind === 'guard' ? '选一名玩家，挡下今晚的狼刀' : '选一名玩家，你出局时他跟着出局' }}</text>
+            <text class="jn-prompt serif">{{ panel.kind === 'guard' ? '选一名玩家守护' : '选一名玩家魅惑' }}</text>
           </block>
           <view v-if="panel.lastSeat" class="jn-last">
             <text class="jn-last__label">昨晚</text>
             <block v-for="face in faces([panel.lastSeat])" :key="face.seatNo">
               <view class="nt-face" :class="{ 'nt-face--dead': face.dead }"><view class="nt-token nt-face__token"><image v-if="face.avatar" class="nt-token__img" :src="face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ face.initial }}</view></view><text class="nt-face__no">{{ face.seatNo }}</text></view>
             </block>
-            <text class="jn-last__note">{{ panel.kind === 'guard' ? '今晚不能连守' : '今晚不能再魅惑他' }}</text>
           </view>
         </block>
         <block v-else-if="panel.kind === 'hunter' && panel.shootText">
@@ -253,7 +257,6 @@ function buttonClass(button) {
             <view class="jn-status__dot" />
             <text class="jn-status__text serif">{{ panel.canShoot ? '能开枪' : '不能开枪' }}</text>
           </view>
-          <text class="jn-tip">{{ panel.canShoot ? '今晚出局的话，可以开枪带走一人' : '你今晚被毒，出局也不能开枪' }}</text>
         </block>
         <block v-else-if="panel.kind === 'mech_wolf'">
           <text class="jn-kicker">机械狼</text>
@@ -264,11 +267,11 @@ function buttonClass(button) {
             </view>
             <view class="jn-fact">
               <text class="jn-fact__label">学习</text>
-              <text class="jn-fact__value">{{ panel.learnedText }}</text>
+              <view class="nt-line jn-fact__value"><block v-for="part in line(panel.learnedText)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
             </view>
             <view v-if="panel.result" class="jn-fact">
               <text class="jn-fact__label">身份</text>
-              <text class="jn-fact__value">{{ panel.result }}</text>
+              <view class="nt-line jn-fact__value"><block v-for="part in line(panel.result)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
             </view>
           </view>
         </block>
@@ -276,7 +279,7 @@ function buttonClass(button) {
           <text class="jn-kicker">今晚</text>
           <text class="jn-prompt serif">{{ snapshot.currentStep ? snapshot.currentStep.line : '' }}</text>
         </block>
-        <text v-if="showDone" class="jn-panel__done">✓ {{ panel.done }}</text>
+        <view v-if="showDone" class="nt-line jn-panel__done"><block v-for="part in line(`✓ ${panel.done}`)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
         <view class="jn-buttons">
           <view hover-class="nt-btn--down" :hover-stay-time="70"
             v-for="button in panel.buttons"

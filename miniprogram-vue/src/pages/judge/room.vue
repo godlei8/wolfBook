@@ -540,7 +540,7 @@ function openJudgeSeat(seatNo) {
 function confirmSelfDestruct() {
   showModal({
     title: '自爆',
-    content: '确定自爆？自爆后直接出局，有 60 秒遗言',
+    content: identity.value?.selfDestructText || '确定自爆？',
     confirmText: '自爆',
     success: (result) => {
       if (!result.confirm) return

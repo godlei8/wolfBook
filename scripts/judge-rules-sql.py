@@ -2,7 +2,7 @@
 
 用法：python scripts/judge-rules-sql.py [deploy/sql/<日期>-board-rule-detail.sql]
 
-- 规则只有一个来源：角色规则写在 roles/<角色>.md，通用流程写在 00-通用流程.md，板子文件自己只写玩法概述、阵容、
+- 只同步项目开发者确认的规则。「待拍板」中的问题不参与生成。角色规则写在 roles/<角色>.md，通用流程写在 00-通用流程.md，板子文件自己只写玩法概述、阵容、
   胜负、夜间顺序和板子配置。板子文件里「角色规则」一节是从角色文件抄过来给人看的，每次运行都会重写，不要手改。
 - 通用规则（胜负、警长竞选、白天发言、放逐投票、遗言、狼人自爆）从 00-通用流程.md 抄进小程序的
   src/utils/judge/common-rules.data.js，小程序里点「通用规则」弹窗看的就是它；每次运行都会重写，不要手改。
@@ -23,7 +23,7 @@ BEGIN = "<!-- 角色规则：由 scripts/judge-rules-sql.py 从 roles/ 生成，
 END = "<!-- 角色规则结束 -->"
 
 # 规则文件里的板子 → 库里的板子名；只列引擎已经对齐的
-SQL_BOARDS = {"01": "预女猎白", "03": "狼王守卫", "08": "机械狼通灵师", "24": "狼美人骑士", "90": "守卫九人局"}
+SQL_BOARDS = {"01": "预女猎白", "03": "狼王守卫", "06": "机械狼通灵师", "08": "狼美人骑士", "10": "守卫九人局", "11": "白狼王骑士"}
 # 规则文件里的角色名 → 库里的角色名（不一样的才写）
 DB_ROLE = {"狼王": "黑狼王", "机械狼人": "机械狼", "梦魇": "梦魇之影"}
 # 通用流程里哪几节进小程序的「通用规则」弹窗：标题 → 00 里的小节标题（按开头匹配）
@@ -104,7 +104,7 @@ def role_block(board: dict, roles: dict) -> list[str]:
         if not role:
             out += [f"**{name}**", "", "- 还没有角色文件。", ""]
             continue
-        out += [f"**{name}**（{role['camp']}）", ""]
+        out += [f"**[{name}](roles/{name}.md)**（{role['camp']}）", ""]
         out += [f"- {item}" for item in role["items"]]
         out.append("")
     out += [END, ""]
@@ -117,7 +117,7 @@ def rewrite_board(board: dict, roles: dict) -> bool:
     if "## 角色规则" in text:
         start = text.index("## 角色规则")
         end = text.index(END, start) + len(END) + 1
-        new = text[:start] + block + text[end:].lstrip("\n")
+        new = text[:start] + block + "\n" + text[end:].lstrip("\n")
     else:
         anchor = text.index("## 板子配置")
         new = text[:anchor] + block + "\n" + text[anchor:]

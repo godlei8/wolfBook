@@ -36,6 +36,7 @@ public final class RoleSkillRegistry {
             Map.entry("预言家", Mechanic.SEER),
             Map.entry("猎人", Mechanic.HUNTER),
             Map.entry("黑狼王", Mechanic.WOLF_KING),
+            Map.entry("白狼王", Mechanic.WHITE_WOLF_KING),
             Map.entry("白痴", Mechanic.IDIOT),
             Map.entry("平民", Mechanic.VILLAGER),
             Map.entry("通灵师", Mechanic.PSYCHIC),

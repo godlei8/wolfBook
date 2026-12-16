@@ -1376,6 +1376,8 @@ public class JudgeService {
         JudgeRoomPlayerEntity actor = support.findSeatPlayer(players, seat);
         int dayNo = support.safeInt(room.getCurrentDay(), 1);
         String kind = support.asString(current.get("kind"));
+        // 警上自爆的白狼王在选带谁：选完（或不带）接着公布昨夜死讯
+        Map<?, ?> stageTake = phaseData.get("stageTake") instanceof Map<?, ?> map ? map : null;
         pending.remove(0);
         if (PENDING_SKILL_ASK.equals(kind)) {
             if ("use".equals(decision)) {
@@ -1387,12 +1389,24 @@ public class JudgeService {
             }
         } else if (PENDING_HUNTER_SHOT.equals(kind) && "use".equals(decision)) {
             JudgeRoomPlayerEntity target = requireAliveSeat(players, targetSeatNo);
-            markPlayersDead(players, List.of(target.getSeatNo()), dayNo, PHASE_SKILL_PENDING, now);
+            // 警上带人时昨夜死讯还没公布：带走的人要是昨夜已经死了，他按昨夜的死法处理，这里只照常公告
+            boolean diedLastNight = stageTake != null
+                    && support.asIntegerList(phaseData.get("pendingDeaths")).contains(target.getSeatNo());
+            if (!diedLastNight) {
+                markPlayersDead(players, List.of(target.getSeatNo()), dayNo, PHASE_SKILL_PENDING, now);
+            }
             support.addEvent(roomId, dayNo, PHASE_SKILL_PENDING, actor.getPlayerId(), List.of(target.getPlayerId()), EVENT_HUNTER_SHOT,
                     support.mapOf("actorSeatNo", seat, "targetSeatNo", target.getSeatNo()), Map.of(), VISIBILITY_PUBLIC, now);
-            List<Integer> martyrs = martyrsOf(room, players, List.of(target.getSeatNo()), PHASE_SKILL_PENDING, now);
-            // 猎人、狼王同一句公告：场上只能从发言判断是谁开的枪
+            List<Integer> martyrs = diedLastNight ? List.of() : martyrsOf(room, players, List.of(target.getSeatNo()), PHASE_SKILL_PENDING, now);
+            // 猎人、狼王、白狼王同一句公告：场上只能从发言判断是谁带的人
             room.setLatestAnnouncement(seat + "号发动技能，带走了" + target.getSeatNo() + "号" + martyrText(martyrs));
+            if (stageTake != null) {
+                closeStageOut(room, players, seat, Boolean.TRUE.equals(stageTake.get("second")), room.getLatestAnnouncement(),
+                        JudgeLastWords.Cause.SELF_DESTRUCT, diedLastNight ? List.of() : List.of(target.getSeatNo()), martyrs, now);
+                room.setUpdateTime(now);
+                support.updateRoomGuarded(room, ROOM_STATUS_PLAYING, PHASE_SKILL_PENDING);
+                return;
+            }
             Optional<WinJudge.Verdict> verdict = verdictOf(room, players, null);
             if (verdict.isPresent()) {
                 finishByVerdict(room, verdict.get(), room.getLatestAnnouncement() + "。" + verdict.get().reason(), now);
@@ -1405,6 +1419,13 @@ public class JudgeService {
             if (!martyrs.isEmpty()) {
                 pending = arrangePending(pending, 0, players, martyrs, JudgeLastWords.Cause.MARTYR, room);
             }
+        } else if (PENDING_HUNTER_SHOT.equals(kind) && stageTake != null) {
+            // 警上自爆的白狼王不带人（没选或到点）：接着走竞选推迟 / 警徽流失、公布昨夜死讯
+            closeStageOut(room, players, seat, Boolean.TRUE.equals(stageTake.get("second")), seat + "号自爆",
+                    JudgeLastWords.Cause.SELF_DESTRUCT, List.of(), List.of(), now);
+            room.setUpdateTime(now);
+            support.updateRoomGuarded(room, ROOM_STATUS_PLAYING, PHASE_SKILL_PENDING);
+            return;
         } else if (PENDING_LAST_WORDS.equals(kind)) {
             // 本人点「结束遗言」、房主跳过或到点：公告恢复成遗言开始前的那句
             String before = support.asString(current.get("announcementBefore"));
@@ -1493,10 +1514,11 @@ public class JudgeService {
         if (verdict.isPresent()) {
             finishByVerdict(room, verdict.get(), announcement + "。" + verdict.get().reason(), now);
         } else {
-            // 自爆不问技能：60 秒遗言（通用流程 12），是警长再移交警徽，处理完直接天黑
+            // 自爆不问技能：60 秒遗言（通用流程 12），是警长再移交警徽，处理完直接天黑。白狼王先有 20 秒选带人的目标
             room.setLatestAnnouncement(announcement);
             room.setPhaseData(support.writeJson(support.mapOf("nightAfterPending", true)));
-            startPending(room, players, List.of(seat), JudgeLastWords.Cause.SELF_DESTRUCT, now);
+            startPending(room, players, List.of(seat),
+                    takesOnSelfDestruct(actor) ? JudgeLastWords.Cause.SELF_DESTRUCT_TAKING : JudgeLastWords.Cause.SELF_DESTRUCT, now);
         }
         room.setUpdateTime(now);
         support.updateRoomGuarded(room, ROOM_STATUS_PLAYING, phase);
@@ -1514,7 +1536,38 @@ public class JudgeService {
         boolean second = sheriffDeferred(room.getRoomId());
         support.addEvent(room.getRoomId(), dayNo, PHASE_SHERIFF_SPEECH, actor.getPlayerId(), List.of(), EVENT_SELF_DESTRUCT,
                 support.mapOf("actorSeatNo", seat, "duringSheriff", true), Map.of(), VISIBILITY_PUBLIC, now);
+        if (takesOnSelfDestruct(actor) && !decidedOnceLastNightIsOut(room, players, seat)) {
+            // 白狼王：先自爆再选（roles/白狼王.md），选完才公布昨夜死讯。竞选推迟还是警徽流失记在 stageTake，带完人接着走
+            markPlayersDead(players, List.of(seat), dayNo, PHASE_SHERIFF_SPEECH, now);
+            Map<String, Object> phaseData = support.mapOf("pendingDeaths", lastNightDeathsWithout(room, seat),
+                    "stageTake", support.mapOf("second", second));
+            room.setLatestAnnouncement(seat + "号自爆");
+            room.setCurrentPhase(PHASE_SKILL_PENDING);
+            beginPendingHead(room, phaseData, new ArrayList<>(List.of(pendingEntry(
+                    new JudgeLastWords.Item(seat, PENDING_HUNTER_SHOT, JudgeLastWords.HUNTER_SHOT_SECONDS)))), now);
+            return;
+        }
         outOnStage(room, players, seat, second, seat + "号自爆", JudgeLastWords.Cause.SELF_DESTRUCT, now);
+    }
+
+    /** 自爆后能带走一人的机制（白狼王）。 */
+    private boolean takesOnSelfDestruct(JudgeRoomPlayerEntity actor) {
+        return support.mechanicOf(actor).map(Mechanic::takesOnSelfDestruct).orElse(false);
+    }
+
+    /** 昨夜待公布的死者，去掉 seat（他自爆出局，只算这一次）。 */
+    private List<Integer> lastNightDeathsWithout(JudgeRoomEntity room, int seat) {
+        List<Integer> deaths = new ArrayList<>(support.asIntegerList(support.readMap(room.getPhaseData()).get("pendingDeaths")));
+        deaths.remove(Integer.valueOf(seat));
+        return deaths;
+    }
+
+    /** seat 自爆、昨夜死讯公布之后胜负是不是已经定了（昨夜死的人按已出局算）：定了就没有带人这一步，直接公布、结束。 */
+    private boolean decidedOnceLastNightIsOut(JudgeRoomEntity room, List<JudgeRoomPlayerEntity> players, int seat) {
+        List<Integer> gone = lastNightDeathsWithout(room, seat);
+        gone.add(seat);
+        List<WinJudge.Seat> seats = support.winSeats(players.stream().filter(player -> !gone.contains(player.getSeatNo())).toList());
+        return WinJudge.judge(seats, support.roomRules(room).winCondition()).isPresent();
     }
 
     /**
@@ -1523,8 +1576,21 @@ public class JudgeService {
      */
     private void outOnStage(JudgeRoomEntity room, List<JudgeRoomPlayerEntity> players, int seat, boolean second, String line,
                             JudgeLastWords.Cause cause, LocalDateTime now) {
+        markPlayersDead(players, List.of(seat), support.safeInt(room.getCurrentDay(), 1), PHASE_SHERIFF_SPEECH, now);
+        // 昨夜死讯没公布前死者在库里还活着：自爆的人要是在昨夜死者里，只算他自爆这一次出局
+        Map<String, Object> phaseData = new LinkedHashMap<>(support.readMap(room.getPhaseData()));
+        phaseData.put("pendingDeaths", lastNightDeathsWithout(room, seat));
+        room.setPhaseData(support.writeJson(phaseData));
+        closeStageOut(room, players, seat, second, line, cause, List.of(), List.of(), now);
+    }
+
+    /**
+     * 警上出局的后半段：竞选推迟 / 警徽流失，公布昨夜死讯，再把出局的人排进待办。
+     * taken / martyrs 是白狼王带走的人和跟着殉情的人（白天出局，有遗言）。
+     */
+    private void closeStageOut(JudgeRoomEntity room, List<JudgeRoomPlayerEntity> players, int seat, boolean second, String line,
+                               JudgeLastWords.Cause cause, List<Integer> taken, List<Integer> martyrs, LocalDateTime now) {
         int dayNo = support.safeInt(room.getCurrentDay(), 1);
-        markPlayersDead(players, List.of(seat), dayNo, PHASE_SHERIFF_SPEECH, now);
         String prefix;
         if (second) {
             support.addEvent(room.getRoomId(), dayNo, PHASE_DAY_ANNOUNCE, null, List.of(), EVENT_SHERIFF_RESOLVED,
@@ -1535,17 +1601,13 @@ public class JudgeService {
         } else {
             prefix = line + "，警长竞选推迟到明天。";
         }
-        // 昨夜死讯没公布前死者在库里还活着：自爆的人要是在昨夜死者里，只算他自爆这一次出局
-        Map<String, Object> phaseData = new LinkedHashMap<>(support.readMap(room.getPhaseData()));
-        List<Integer> pendingDeaths = new ArrayList<>(support.asIntegerList(phaseData.get("pendingDeaths")));
-        pendingDeaths.remove(Integer.valueOf(seat));
-        phaseData.put("pendingDeaths", pendingDeaths);
-        room.setPhaseData(support.writeJson(phaseData));
         room.setStepDeadline(null);
         enterDayAnnounce(room, players, prefix, now, true);
         if (ROOM_STATUS_PLAYING.equals(room.getRoomStatus())) {
             // 自爆的狼 60 秒遗言，和昨夜死者的待办排在同一条队列里（技能 → 遗言随机 → 警徽）
             startPending(room, players, List.of(seat), cause, now);
+            startPending(room, players, taken, JudgeLastWords.Cause.SHOT, now);
+            startPending(room, players, martyrs, JudgeLastWords.Cause.MARTYR, now);
         }
     }
 

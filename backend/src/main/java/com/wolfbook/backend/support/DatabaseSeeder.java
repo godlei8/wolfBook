@@ -120,12 +120,12 @@ public class DatabaseSeeder {
         saveRole(14, "通灵师", null, "好人", "神职", "可通过灵视获取额外身份信息，常见于高配板。", "信息神的一种，擅长补足预言家之外的查验链。", faq("通灵师和预言家定位一样吗？", "都偏信息位，但触发方式和信息结构通常不同。"), "https://picsum.photos/seed/spiritseer/300/300", "https://picsum.photos/seed/spiritseerfull/700/900");
     }
 
-    /** 种子角色里引擎认识的写上技能机制（白狼王、石像鬼这些还没有机制）。 */
+    /** 种子角色里引擎认识的写上技能机制（石像鬼这些还没有机制）。 */
     private void seedRoleMechanics() {
         Map<String, String> mechanics = Map.ofEntries(Map.entry("守卫", "guard"), Map.entry("狼人", "wolf"), Map.entry("女巫", "witch"),
                 Map.entry("预言家", "seer"), Map.entry("猎人", "hunter"), Map.entry("白痴", "idiot"), Map.entry("平民", "villager"),
                 Map.entry("黑狼王", "wolf_king"), Map.entry("机械狼", "mech_wolf"), Map.entry("通灵师", "psychic"),
-                Map.entry("狼美人", "wolf_beauty"), Map.entry("骑士", "knight"));
+                Map.entry("狼美人", "wolf_beauty"), Map.entry("骑士", "knight"), Map.entry("白狼王", "white_wolf_king"));
         for (RoleEntity role : roleMapper.selectList(null)) {
             String mechanic = mechanics.get(role.getName());
             if (mechanic != null) {

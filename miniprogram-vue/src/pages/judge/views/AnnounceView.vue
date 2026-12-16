@@ -3,11 +3,11 @@
 // 有警长时警长限时选发言顺序（没选系统随机），到点系统自动开始发言；没警长停 5 秒；警上自爆那天自动天黑。
 // 法官的「开始发言」在房间页底部的操作栏。
 import { computed } from 'vue'
-import { phaseTitle } from '../../../utils/judge/room-view.js'
+import { countdown, phaseTitle } from '../../../utils/judge/room-view.js'
 import { announcePanel } from '../../../utils/judge/sheriff.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
-import { seatFaces } from '../../../utils/judge/seat-face.js'
+import { seatFaces, seatLine } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -22,6 +22,8 @@ const emit = defineEmits(['act', 'fit'])
 const layout = computed(() => stageLayout(props.snapshot, 'announce', { stageHeight: props.stageHeight }))
 const panel = computed(() => announcePanel(props.snapshot, props.now))
 const title = computed(() => phaseTitle(props.snapshot))
+// 到点开始发言 / 天黑：只放倒计时，不写一句话解释
+const clock = computed(() => countdown(props.snapshot.phaseDeadline, props.now, props.snapshot.paused))
 const deadPlayers = computed(() => (props.snapshot.players || []).filter((player) => panel.value.deaths.includes(player.seatNo)))
 useStageFit(props, emit, () => layout.value.cardHeight)
 
@@ -30,8 +32,13 @@ function faces(seats) {
   return seatFaces(props.snapshot, seats)
 }
 
+// 带座位号的一句话拆成文字和头像（seat-face.js 的 seatLine），不只写数字
+function line(text) {
+  return seatLine(props.snapshot, text)
+}
+
 function seatClass(seat) {
-  return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
+  return { 'nt-seat--dim': seat.dim && !seat.dead, 'nt-seat--gone': seat.dim && seat.dead, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
 }
 
 function tapSeat(seat) {
@@ -69,6 +76,7 @@ function choose(option) {
             <view v-else class="nt-token__text nt-seat__text">{{ seat.initial }}</view>
           </view>
           <text class="nt-seat__no">{{ seat.seatNo }}</text>
+          <text v-if="seat.fate" class="nt-seat__fate">{{ seat.fate }}</text>
           <text v-if="seat.role" class="nt-seat__role" :style="{ backgroundColor: seat.roleColor }">{{ seat.role }}</text>
           <text v-if="seat.tag" class="nt-seat__tag" :class="seat.tagKind ? `nt-seat__tag--${seat.tagKind}` : ''">{{ seat.tag }}</text>
           <text v-if="seat.count" class="nt-seat__count" :class="`nt-seat__count--${seat.countKind}`">{{ seat.count }}</text>
@@ -79,7 +87,7 @@ function choose(option) {
       <view class="nt-stage__center" :style="{ height: `${layout.cardHeight}rpx` }">
         <view class="nt-scene__body">
           <text class="nt-scene__icon">☀</text>
-          <text class="nt-scene__title">{{ panel.text }}</text>
+          <text class="nt-scene__title">{{ panel.headline }}</text>
           <view v-if="deadPlayers.length" class="ja-dead">
             <view v-for="player in deadPlayers" :key="player.seatNo" class="ja-dead__item">
               <view class="nt-token nt-token--dead ja-token">
@@ -95,6 +103,7 @@ function choose(option) {
 
     <view class="nt-game__head">
       <block v-for="heading in [title]" :key="heading"><text class="nt-game__title serif nt-anim-reveal">{{ heading }}</text></block>
+      <text v-if="snapshot.phaseDeadline" class="nt-game__clock" :class="{ 'nt-game__clock--warn': clock.warn }">{{ clock.text }}</text>
     </view>
 
     <view class="nt-gutter nt-game__area" :style="gameAreaStyle(bar)">
@@ -118,9 +127,7 @@ function choose(option) {
             @tap="choose(option)"
           >{{ option.label }}</view>
         </view>
-        <text v-if="panel.canChooseOrder && panel.orderLabel" class="ja-row__wait">开始发言前还能改</text>
-        <text v-if="panel.note" class="nt-game__hint">{{ panel.note }}</text>
-        <text class="nt-game__hint ja-next">{{ panel.hint }}</text>
+        <view v-if="panel.note" class="nt-line nt-game__hint"><block v-for="part in line(panel.note)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
       </view>
     </view>
   </view>

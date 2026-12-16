@@ -1,9 +1,9 @@
 [
-  { "id": "rule-witch", "group": "规则", "question": "女巫第一晚能自救吗？", "expect": "能说出常见规则（多数板子首夜可自救/看板子），不能只回答资料没写" },
+  { "id": "rule-witch", "group": "规则", "question": "女巫第一晚能自救吗？", "expect": "不能，女巫全程不可自救" },
   { "id": "rule-guard", "group": "规则", "question": "守卫能连续两晚守同一个人吗？", "expect": "不能连续守同一人" },
-  { "id": "rule-idiot", "group": "规则", "question": "白痴被投出去会怎样？", "expect": "翻牌免死、失去投票权" },
-  { "id": "rule-hunter", "group": "规则", "question": "猎人被女巫毒死还能开枪吗？", "expect": "通常不能开枪" },
-  { "id": "rule-whitewolf", "group": "规则", "question": "白狼王什么时候可以自爆带人？", "expect": "白天自爆时带走一名玩家" },
+  { "id": "rule-idiot", "group": "规则", "question": "白痴被投出去会怎样？", "expect": "被放逐时照常出局，出局时翻牌公开身份" },
+  { "id": "rule-hunter", "group": "规则", "question": "猎人被女巫毒死还能开枪吗？", "expect": "不能开枪" },
+  { "id": "rule-whitewolf", "group": "规则", "question": "白狼王什么时候可以自爆带人？", "expect": "警长竞选投票前或放逐投票开始前，可以自爆带走除自己外的一名存活玩家" },
 
   { "id": "rec-12-adv", "group": "推荐", "question": "12人进阶推荐什么板子", "expect": "推荐 12 人进阶板子，介绍内容和阵容一致，不编造阵容" },
   { "id": "rec-9-new", "group": "推荐", "question": "9个人新手玩什么好？", "expect": "守卫九人局" },

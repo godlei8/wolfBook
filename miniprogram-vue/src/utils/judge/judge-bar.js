@@ -60,7 +60,7 @@ const KIND_ORDER = { mech_wolf: 0.5, guard: 1, wolf: 2, charm: 2.5, witch: 3, se
 const VERBS = { save: '救', poison: '毒', check: '查验', guard: '守', kill: '刀', kill_pierce: '破盾刀', learn: '学习', charm: '魅惑' }
 
 // 跟狼队一起刀人的机制（狼美人刀完还有自己的魅惑一步；机械狼单独一步，不在里面）
-const WOLF_TEAM_MECHANICS = new Set(['wolf', 'wolf_king', 'wolf_beauty'])
+const WOLF_TEAM_MECHANICS = new Set(['wolf', 'wolf_king', 'white_wolf_king', 'wolf_beauty'])
 
 /** 跟狼队一起睁眼的座位：有机制看机制（机械狼单独一步），没有按阵营。 */
 function inWolfTeam(player) {

@@ -207,3 +207,23 @@ test('theKnightsAndTheDueledsStories', () => {
   assert.equal(good.people.find((p) => p.person.seatNo === 2).story, '被 7 号决斗')
   assert.equal(good.people.find((p) => p.person.seatNo === 7).story, '决斗 2 号 · 第 1 天决斗出局')
 })
+
+// ---- 白狼王骑士
+test('aWhiteWolfKingsExplosionAndTakeReadInTheRecord', () => {
+  const log = gameLog({
+    roomStatus: 'finished',
+    players: [
+      { seatNo: 4, roleName: '白狼王', faction: '狼人', mechanic: 'white_wolf_king', alive: false },
+      { seatNo: 9, roleName: '平民', faction: '好人', alive: false },
+    ],
+    rounds: [{ dayNo: 1, nightDeaths: [], exile: [], skills: [
+      { kind: 'self_destruct', actorSeatNo: 4, targetSeatNo: null }, { kind: 'hunter_shot', actorSeatNo: 4, targetSeatNo: 9 },
+    ] }],
+    nightHistory: [{ dayNo: 1, actorSeatNo: 4, actionType: 'none', targetSeatNo: null }],
+  })
+  assert.deepEqual(log.days[0].night.actions.map((a) => [a.role, a.verb]), [['白狼王', '空刀']], '白狼王没刀写空刀')
+  assert.deepEqual(log.days[0].day.events.map((e) => [e.tag, e.a.seatNo, e.text, e.b ? e.b.seatNo : null]),
+    [['自爆', 4, '自爆', null], ['技能', 4, '发动技能，带走了', 9]])
+  assert.equal(log.people.find((p) => p.person.seatNo === 4).story, '带走 9 号 · 第 1 天自爆')
+  assert.equal(log.people.find((p) => p.person.seatNo === 9).story, '被 4 号带走')
+})

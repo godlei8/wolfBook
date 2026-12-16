@@ -145,3 +145,14 @@ test('theSheriffElectionIsRecordedToo', () => {
   })
   assert.equal(dayOf(syncFromSnapshot(createRoomNote(lost, board, NOW), lost), 1).election.lost, true)
 })
+
+test('someoneTakenWhoAlreadyDiedLastNightStaysANightDeath', () => {
+  // roles/白狼王.md：警上带走的人昨夜已经死了，这个人按昨夜的死法处理（带人公告照常）
+  const day1 = {
+    ...snapshot().rounds[0], dayNo: 1, nightDeaths: [7], exile: [],
+    skills: [{ kind: 'self_destruct', actorSeatNo: 12, targetSeatNo: null }, { kind: 'hunter_shot', actorSeatNo: 12, targetSeatNo: 7 }],
+  }
+  const snap = snapshot({ rounds: [day1] })
+  const note = syncFromSnapshot(createRoomNote(snap, board, NOW), snap)
+  assert.deepEqual([seatOf(note, 7).out, seatOf(note, 12).out], ['night', 'boom'])
+})

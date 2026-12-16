@@ -1,9 +1,12 @@
-// 出局待办（纯函数，有单测）：技能询问、开枪（猎人 / 狼王）、遗言、移交警徽。
+// 出局待办（纯函数，有单测）：技能询问、开枪（猎人 / 狼王）、白狼王自爆后带人、遗言、移交警徽。
 // 快照里的 pending 只发给当事人和法官；其他人只看到「等待出局玩家确认」，不知道是谁、什么技能。
 // 遗言例外：全场可见（快照 currentPending），本人「结束遗言」，法官可以「跳过」。
+// 面板只有标题、倒计时和按钮（用户给定）：到点会怎样由引擎走，不在面板上解释。
 
 // 猎人和狼王共用开枪待办，文字里不写是谁
 const KIND_LABELS = { skill_ask: '出局技能', hunter_shot: '开枪', last_words: '遗言', badge: '移交警徽' }
+// 白狼王自爆后带人（roles/白狼王.md）和开枪是后端的同一种待办（hunter_shot），只有文字不同
+const TAKER = 'white_wolf_king'
 
 function waiting(detail = '') {
   return { kind: 'waiting', title: '等待出局玩家确认', detail, options: [], needsTarget: false, targets: [], buttons: [] }
@@ -17,7 +20,10 @@ export function pendingPanel(snapshot, selection = 0) {
   if (words?.kind === 'last_words') return lastWordsPanel(snapshot, words, selfSeat)
   if (!pending) return waiting()
   if (snapshot.judgeViewer || !selfSeat || pending.seatNo !== selfSeat) {
-    return waiting(snapshot.judgeViewer ? `${pending.seatNo} 号 · ${KIND_LABELS[pending.kind] || '待办'}` : '')
+    if (!snapshot.judgeViewer) return waiting()
+    const actor = (snapshot.players || []).find((player) => player?.seatNo === pending.seatNo)
+    const label = pending.kind === 'hunter_shot' && actor?.mechanic === TAKER ? '带人' : KIND_LABELS[pending.kind] || '待办'
+    return waiting(`${pending.seatNo} 号 · ${label}`)
   }
   const options = pending.options || []
   const targets = (snapshot.players || [])
@@ -32,6 +38,12 @@ export function pendingPanel(snapshot, selection = 0) {
     disabled: !pick,
   })
 
+  if (pending.kind === 'hunter_shot' && snapshot.selfPlayer?.mechanic === TAKER) {
+    return {
+      kind: pending.kind, title: '自爆带走一人', options, needsTarget: true, targets, deadline: pending.deadline || null,
+      buttons: [targetButton((seat) => `带走 ${seat} 号`), { decision: 'skip', label: '不带人', target: null, disabled: false }],
+    }
+  }
   if (pending.kind === 'hunter_shot') {
     return {
       kind: pending.kind, title: '开枪带走一人', options, needsTarget: true, targets, deadline: pending.deadline || null,
@@ -52,8 +64,6 @@ export function pendingPanel(snapshot, selection = 0) {
     needsTarget: false,
     targets: [],
     deadline: pending.deadline || null,
-    // 出局技能询问超时当作不发动（00-通用流程）；面板上只有按钮时说清楚点了 / 不点会怎样
-    hint: canUse ? '到点不选当作不发动。' : '点确认继续，到点也会自动继续。',
     buttons: canUse
       ? [{ decision: 'use', label: '发动技能', target: null, disabled: false }, { decision: 'skip', label: '不发动', target: null, disabled: false }]
       : [{ decision: 'skip', label: '确认', target: null, disabled: false }],
@@ -69,7 +79,6 @@ function lastWordsPanel(snapshot, words, selfSeat) {
   return {
     kind: 'last_words',
     title: own ? '请留遗言' : `${words.seatNo} 号留遗言`,
-    hint: own ? '说完点「结束遗言」，到点自动结束。' : '到点自动结束。',
     options: words.options || ['skip'],
     needsTarget: false,
     targets: [],

@@ -6,7 +6,7 @@ import { countdown, phaseTitle } from '../../../utils/judge/room-view.js'
 import { sheriffPanel } from '../../../utils/judge/sheriff.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
-import { seatFaces } from '../../../utils/judge/seat-face.js'
+import { seatFaces, seatLine } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -37,8 +37,13 @@ function faces(seats) {
   return seatFaces(props.snapshot, seats)
 }
 
+// 带座位号的一句话拆成文字和头像（seat-face.js 的 seatLine），不只写数字
+function line(text) {
+  return seatLine(props.snapshot, text)
+}
+
 function seatClass(seat) {
-  return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
+  return { 'nt-seat--dim': seat.dim && !seat.dead, 'nt-seat--gone': seat.dim && seat.dead, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
 }
 
 function tapSeat(seat) {
@@ -88,6 +93,7 @@ function vote() {
             <view v-else class="nt-token__text nt-seat__text">{{ seat.initial }}</view>
           </view>
           <text class="nt-seat__no">{{ seat.seatNo }}</text>
+          <text v-if="seat.fate" class="nt-seat__fate">{{ seat.fate }}</text>
           <text v-if="seat.role" class="nt-seat__role" :style="{ backgroundColor: seat.roleColor }">{{ seat.role }}</text>
           <text v-if="seat.tag" class="nt-seat__tag" :class="seat.tagKind ? `nt-seat__tag--${seat.tagKind}` : ''">{{ seat.tag }}</text>
           <text v-if="seat.count" class="nt-seat__count" :class="`nt-seat__count--${seat.countKind}`">{{ seat.count }}</text>
@@ -100,7 +106,6 @@ function vote() {
           <block v-if="panel.stage === 'signup'">
             <text class="nt-scene__icon">★</text>
             <text class="nt-scene__title">上警竞选</text>
-            <text class="nt-scene__text">警长有 1.5 票，并决定发言顺序</text>
           </block>
           <block v-else-if="panel.stage === 'speech'">
             <text class="nt-scene__kicker">警上发言</text>
@@ -135,7 +140,6 @@ function vote() {
       <view class="nt-panel nt-game__panel">
         <block v-if="panel.stage === 'signup'">
           <text class="nt-game__lead">要上警竞选警长吗？</text>
-          <text class="nt-game__hint">{{ panel.choiceText }}</text>
           <view v-if="panel.canSignUp" class="nt-game__buttons">
             <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-game__button" :class="[panel.choice === 'up' ? 'nt-btn--gold' : 'nt-btn--ghost', { 'nt-btn--disabled': busy }]" @tap="send({ candidate: true })">
               {{ panel.choice === 'up' ? '已上警' : '上警' }}
@@ -147,8 +151,7 @@ function vote() {
         </block>
         <block v-else-if="panel.stage === 'speech'">
           <!-- 谁在发言、警上有谁在中间卡片里，面板只放你能做什么 -->
-          <text v-if="panel.canWithdraw" class="nt-game__hint">警上的人可以退水。</text>
-          <text v-else-if="!panel.isSpeaker" class="nt-game__hint">听警上的人发言。</text>
+          <text v-if="!panel.canWithdraw && !panel.isSpeaker" class="nt-game__hint">听警上的人发言</text>
           <view v-if="panel.canWithdraw || panel.isSpeaker" class="nt-game__buttons">
             <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="panel.isSpeaker" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="endSpeech">结束发言</view>
             <view hover-class="nt-btn--down" :hover-stay-time="70" v-if="panel.canWithdraw" class="nt-btn nt-btn--ghost nt-game__button" :class="{ 'nt-btn--disabled': busy }" @tap="send({ withdraw: true })">退水</view>
@@ -156,7 +159,7 @@ function vote() {
         </block>
         <block v-else>
           <!-- 阶段名在标题行、进度在中间卡片里 -->
-          <text v-if="panel.voted" class="nt-game__hint">你投了 {{ panel.myVote }} 号</text>
+          <view v-if="panel.voted" class="nt-line nt-game__hint"><block v-for="part in line(`你投了 ${panel.myVote} 号`)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
           <text v-if="!panel.canVote" class="nt-game__hint">{{ panel.reason }}</text>
           <view v-if="panel.canVote" class="nt-game__buttons">
             <view hover-class="nt-btn--down" :hover-stay-time="70" class="nt-btn nt-btn--gold nt-game__button" :class="{ 'nt-btn--disabled': !picked || busy }" @tap="vote">

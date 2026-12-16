@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { exitAction, lobbyAction, lobbySeats, rulesRows, seatTap, swapBanner } from '../../../utils/judge/lobby.js'
 import { stepRule } from '../../../utils/judge/create-room.js'
 import { showActionSheet, showModal } from '../../../utils/dialog.js'
+import { seatLine } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -19,6 +20,11 @@ const seats = computed(() => lobbySeats(props.snapshot))
 const action = computed(() => lobbyAction(props.snapshot))
 const rows = computed(() => rulesRows(props.snapshot))
 const banner = computed(() => swapBanner(props.snapshot, props.now))
+
+// 带座位号的一句话拆成文字和头像（seat-face.js 的 seatLine），不只写数字
+function line(text) {
+  return seatLine(props.snapshot, text)
+}
 const exit = computed(() => exitAction(props.snapshot))
 const modeText = computed(() => {
   if (props.snapshot.judgeMode === 'joined') return props.snapshot.host ? '无法官 · 你也拿牌' : '无法官 · 系统当法官'
@@ -173,7 +179,7 @@ function copyRoomCode() {
       </view>
       <view v-if="banner" class="nt-panel jl-swap" :class="{ 'jl-swap--incoming': banner.kind === 'incoming' }">
         <view class="jl-swap__text">
-          <text class="jl-swap__title">{{ banner.text }}</text>
+          <view class="nt-line jl-swap__title"><block v-for="part in line(banner.text)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
           <text class="jl-swap__time">{{ banner.seconds }} 秒后失效</text>
         </view>
         <view class="jl-swap__buttons">

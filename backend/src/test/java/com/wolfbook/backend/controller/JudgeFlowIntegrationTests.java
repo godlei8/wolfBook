@@ -512,13 +512,29 @@ class JudgeFlowIntegrationTests {
 
     @Test
     void joinedModeIsOnlyForFullBoards() throws Exception {
-        String host = login("judge-host-partial-" + SEQUENCE.incrementAndGet());
-        String created = mockMvc.perform(post("/api/judge/rooms")
-                        .header("Authorization", "Bearer " + host)
+        // 阵容里有还没有机制的角色（种子角色 13 石像鬼）的板子是 partial，只能开有法官
+        String admin = objectMapper.readTree(mockMvc.perform(post("/admin/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"wolf123\"}"))
+                .andReturn().getResponse().getContentAsString()).path("data").path("token").asText();
+        String board = mockMvc.perform(post("/admin/boards").header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"boardId\":4,\"judgeMode\":\"joined\"}"))
+                        .content("{\"name\":\"石像鬼无法官测试板\",\"playerCount\":6,\"difficulty\":\"进阶\",\"roles\":["
+                                + "{\"roleId\":13,\"count\":1},{\"roleId\":6,\"count\":1},{\"roleId\":1,\"count\":1},{\"roleId\":9,\"count\":3}]}"))
                 .andReturn().getResponse().getContentAsString();
-        Assertions.assertEquals(4000, objectMapper.readTree(created).path("code").asInt(), created);
+        int boardId = objectMapper.readTree(board).path("data").path("id").asInt();
+        Assertions.assertTrue(boardId > 0, board);
+        try {
+            String host = login("judge-host-partial-" + SEQUENCE.incrementAndGet());
+            String created = mockMvc.perform(post("/api/judge/rooms")
+                            .header("Authorization", "Bearer " + host)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"boardId\":" + boardId + ",\"judgeMode\":\"joined\"}"))
+                    .andReturn().getResponse().getContentAsString();
+            Assertions.assertEquals(4000, objectMapper.readTree(created).path("code").asInt(), created);
+        } finally {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/admin/boards/{id}", boardId)
+                    .header("Authorization", "Bearer " + admin));
+        }
     }
 
     @Test
@@ -2430,7 +2446,7 @@ class JudgeFlowIntegrationTests {
 
     // ---- 零场外扫描：对局中每个玩家的快照里不能有别人的身份、只给法官或别人的记录、别人的夜间私密信息 ----
 
-    private static final java.util.Set<String> WOLF_TEAM = java.util.Set.of("狼人", "黑狼王", "狼王", "狼美人");
+    private static final java.util.Set<String> WOLF_TEAM = java.util.Set.of("狼人", "黑狼王", "狼王", "狼美人", "白狼王");
 
     /** 扫一遍所有入座玩家此刻的快照。 */
     private void assertNoLeaks(Game game) throws Exception {
@@ -2470,6 +2486,9 @@ class JudgeFlowIntegrationTests {
                 Assertions.assertEquals(self, event.path("actorSeatNo").asInt(), where + "看到了别人的私密记录 " + event);
             }
         }
+        JsonNode pending = snap.path("pending");
+        Assertions.assertTrue(pending.isNull() || pending.isMissingNode() || pending.path("seatNo").asInt() == self,
+                where + "看到了别人的待办 " + pending);
         Assertions.assertEquals(0, snap.path("nightActions").size(), where + "看到了今晚的行动记录");
         Assertions.assertEquals(0, snap.path("nightHistory").size(), where + "看到了历次夜晚的行动记录");
         for (JsonNode round : snap.path("rounds")) {
@@ -2547,7 +2566,7 @@ class JudgeFlowIntegrationTests {
         Assertions.assertTrue(maxDay >= 2, "扫描至少要走到第二天，现在只到第 " + maxDay + " 天");
     }
 
-    // ---- 狼美人骑士（种子板子 1，docs/judge/house-rules/24-狼美人骑士.md）----
+    // ---- 狼美人骑士（种子板子 1，docs/judge/house-rules/08-狼美人骑士.md）----
 
     private static final int BEAUTY_BOARD_ID = 1;
 
@@ -2800,6 +2819,408 @@ class JudgeFlowIntegrationTests {
         Assertions.assertTrue(aliveInDb(game, wolf));
         untilPhase(game, "day_speech");
         Assertions.assertTrue(game.snapshot(game.players.get(knight - 1)).path("dayInfo").path("canDuel").asBoolean(), "白天发言时能决斗");
+    }
+
+    // ---- 白狼王骑士（种子板子 4，docs/judge/house-rules/11-白狼王骑士.md，roles/白狼王.md）----
+
+    private static final int WHITE_WOLF_BOARD_ID = 4;
+
+    private Game whiteWolfGame(boolean sheriff) throws Exception {
+        Game game = lobbyGame("{\"boardId\":" + WHITE_WOLF_BOARD_ID + ",\"judgeMode\":\"observer\",\"autoJudge\":true,\"sheriffEnabled\":" + sheriff + "}", 12);
+        game.readyAll();
+        game.start();
+        return game;
+    }
+
+    /** 第一夜刀第一个平民，处理完待办，进白天发言。返回白狼王的座位。 */
+    private int whiteWolfToDaySpeech(Game game) throws Exception {
+        Map<String, List<Integer>> roles = game.seatsByRole();
+        game.finishNight(roles.get("平民").get(0), null);
+        game.skipPending();
+        JsonNode speech = game.advance(game.host, "{\"action\":\"start_speech\"}");
+        Assertions.assertEquals("day_speech", speech.path("data").path("currentPhase").asText(), speech.toString());
+        return roles.get("白狼王").get(0);
+    }
+
+    private JsonNode explode(Game game, int seat) throws Exception {
+        JsonNode response = game.call(game.players.get(seat - 1), "/self-destruct", null);
+        Assertions.assertEquals(0, response.path("code").asInt(), response.toString());
+        return response.path("data");
+    }
+
+    private JsonNode take(Game game, int king, int target) throws Exception {
+        return game.skill(king, "{\"decision\":\"use\",\"targetSeatNo\":" + target + "}");
+    }
+
+    private boolean noPending(JsonNode snapshot) {
+        return snapshot.path("pending").isNull() || snapshot.path("pending").isMissingNode();
+    }
+
+    @Test
+    void whiteWolfKingBoardIsFullAndJoinable() throws Exception {
+        String board = mockMvc.perform(get("/api/boards/" + WHITE_WOLF_BOARD_ID)).andReturn().getResponse().getContentAsString();
+        Assertions.assertEquals("full", objectMapper.readTree(board).path("data").path("judgeSupportLevel").asText(), board);
+        Game game = joinedGame(WHITE_WOLF_BOARD_ID, 12);
+        Assertions.assertEquals("playing", game.snapshot(game.host).path("roomStatus").asText());
+    }
+
+    @Test
+    void anExplodedWhiteWolfKingGetsTwentySecondsToPickSomeone() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        int villager = game.seatsByRole().get("平民").get(1);
+        JsonNode data = explode(game, king);
+        Assertions.assertEquals("skill_pending", data.path("currentPhase").asText(), data.toString());
+        Assertions.assertEquals(king + "号自爆", data.path("latestAnnouncement").asText());
+        Assertions.assertFalse(game.player(data, king).path("alive").asBoolean(), "自爆当场出局");
+        Assertions.assertEquals("hunter_shot", data.path("pending").path("kind").asText(), "不先问发不发动，直接选目标：" + data.path("pending"));
+        Assertions.assertEquals("[\"use\",\"skip\"]", data.path("pending").path("options").toString());
+        long seconds = secondsToDeadline(game);
+        Assertions.assertTrue(seconds >= 18 && seconds <= 20, "选目标 20 秒，实际 " + seconds);
+        JsonNode others = game.snapshot(game.players.get(villager - 1));
+        Assertions.assertTrue(noPending(others), "别人看不到他在选：" + others.path("pending"));
+        Assertions.assertNotEquals("last_words", others.path("currentPending").path("kind").asText(), "还没到遗言");
+    }
+
+    @Test
+    void theWhiteWolfKingTakesSomeoneThenBothLeaveLastWordsThenNight() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        int villager = game.seatsByRole().get("平民").get(1);
+        explode(game, king);
+        JsonNode taken = take(game, king, villager);
+        Assertions.assertEquals(king + "号发动技能，带走了" + villager + "号", taken.path("latestAnnouncement").asText());
+        Assertions.assertFalse(game.player(taken, villager).path("alive").asBoolean());
+        JsonNode ask = game.snapshot(game.players.get(villager - 1)).path("pending");
+        Assertions.assertEquals("skill_ask", ask.path("kind").asText(), "被带走的人照常问一次技能：" + ask);
+        game.skill(villager, "{\"decision\":\"skip\"}");
+        Map<Integer, Long> words = new TreeMap<>();
+        JsonNode view = game.snapshot(game.host);
+        for (int i = 0; i < 2; i++) {
+            Assertions.assertEquals("last_words", view.path("currentPending").path("kind").asText(), view.toString());
+            int speaker = view.path("currentPending").path("seatNo").asInt();
+            words.put(speaker, secondsToDeadline(game));
+            view = game.skill(speaker, "{\"decision\":\"skip\"}");
+        }
+        Assertions.assertEquals(Set.of(king, villager), words.keySet(), "两人都有遗言");
+        Assertions.assertTrue(words.get(king) >= 58 && words.get(king) <= 60, "自爆的白狼王 60 秒，实际 " + words.get(king));
+        Assertions.assertTrue(words.get(villager) >= 118 && words.get(villager) <= 120, "被带走的人 120 秒，实际 " + words.get(villager));
+        Assertions.assertEquals("night_action", view.path("currentPhase").asText(), "遗言完直接天黑：" + view);
+        Assertions.assertEquals(2, view.path("currentDay").asInt());
+        JsonNode skills = view.path("rounds").get(0).path("skills");
+        Assertions.assertTrue(skills.toString().contains("\"kind\":\"self_destruct\""), skills.toString());
+        Assertions.assertTrue(skills.toString().contains("\"kind\":\"hunter_shot\""), "带人和开枪是同一条公开记录：" + skills);
+    }
+
+    @Test
+    void theWhiteWolfKingMayTakeNoOne() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        explode(game, king);
+        JsonNode skipped = game.skill(king, "{\"decision\":\"skip\"}");
+        Assertions.assertEquals("last_words", skipped.path("currentPending").path("kind").asText(), skipped.toString());
+        Assertions.assertEquals(king, skipped.path("currentPending").path("seatNo").asInt());
+        Assertions.assertEquals("night_action", skipLastWords(game).path("currentPhase").asText());
+        Integer dead = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM judge_room_players WHERE room_id = ? AND is_playing = 1 AND alive = 0",
+                Integer.class, game.roomId);
+        Assertions.assertEquals(2, dead, "只有昨夜被刀的平民和白狼王出局");
+    }
+
+    @Test
+    void notPickingInTimeTakesNoOne() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        explode(game, king);
+        JsonNode expired = game.expireDeadline();
+        Assertions.assertEquals("last_words", expired.path("currentPending").path("kind").asText(), "到点没选算不带人：" + expired);
+        Assertions.assertEquals(king, expired.path("currentPending").path("seatNo").asInt());
+    }
+
+    @Test
+    void theWhiteWolfKingCannotTakeHimselfOrTheDead() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        int knifed = game.seatsByRole().get("平民").get(0);
+        explode(game, king);
+        for (int target : List.of(king, knifed)) {
+            JsonNode response = game.call(game.players.get(king - 1), "/skill", "{\"decision\":\"use\",\"targetSeatNo\":" + target + "}");
+            Assertions.assertEquals(4000, response.path("code").asInt(), response.toString());
+        }
+        Assertions.assertEquals("hunter_shot", game.snapshot(game.players.get(king - 1)).path("pending").path("kind").asText(), "选错了还能重选");
+    }
+
+    @Test
+    void theWhiteWolfKingMayTakeAWolfTeammate() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        int wolf = game.seatsByRole().get("狼人").get(0);
+        explode(game, king);
+        JsonNode taken = take(game, king, wolf);
+        Assertions.assertFalse(game.player(taken, wolf).path("alive").asBoolean());
+        Assertions.assertEquals("playing", taken.path("roomStatus").asText(), "还有两只狼");
+    }
+
+    @Test
+    void theLastWolfWhiteWolfKingExplodingEndsTheGameWithoutTaking() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        markDead(game, game.seatsByRole().get("狼人"));
+        JsonNode data = explode(game, king);
+        Assertions.assertEquals("finished", data.path("roomStatus").asText(), data.path("latestAnnouncement").asText());
+        Assertions.assertEquals("好人", data.path("winnerCamp").asText());
+        Assertions.assertTrue(noPending(data), "最后一只狼自爆不能带人：" + data.path("pending"));
+    }
+
+    @Test
+    void takingTheLastVillagerWinsForTheWolves() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        List<Integer> villagers = game.seatsByRole().get("平民");
+        markDead(game, villagers.subList(1, 3));
+        explode(game, king);
+        JsonNode taken = take(game, king, villagers.get(3));
+        Assertions.assertEquals("finished", taken.path("roomStatus").asText(), taken.path("latestAnnouncement").asText());
+        Assertions.assertEquals("狼人", taken.path("winnerCamp").asText(), "平民全部出局，还有狼活着");
+    }
+
+    @Test
+    void anExiledWhiteWolfKingTakesNoOne() throws Exception {
+        Game game = whiteWolfGame(false);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        game.finishNight();
+        JsonNode out = exile(game, seats.get("平民"), king);
+        Assertions.assertEquals("skill_pending", out.path("currentPhase").asText(), out.toString());
+        JsonNode ask = game.snapshot(game.players.get(king - 1)).path("pending");
+        Assertions.assertEquals("skill_ask", ask.path("kind").asText());
+        Assertions.assertEquals("[\"skip\"]", ask.path("options").toString(), "只有自爆能带人");
+    }
+
+    @Test
+    void aKnifedWhiteWolfKingTakesNoOne() throws Exception {
+        // roles/白狼王.md：可以自刀；被刀出局不能带人
+        Game game = whiteWolfGame(false);
+        int king = game.seatsByRole().get("白狼王").get(0);
+        JsonNode day = game.finishNight(king, null);
+        Assertions.assertFalse(game.player(day, king).path("alive").asBoolean(), "狼队可以刀白狼王：" + day);
+        Assertions.assertEquals("[\"skip\"]", game.snapshot(game.players.get(king - 1)).path("pending").path("options").toString());
+    }
+
+    @Test
+    void aPoisonedWhiteWolfKingTakesNoOne() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = game.seatsByRole().get("白狼王").get(0);
+        JsonNode day = game.finishNight(null, king);
+        Assertions.assertFalse(game.player(day, king).path("alive").asBoolean(), "被毒出局：" + day);
+        Assertions.assertEquals("[\"skip\"]", game.snapshot(game.players.get(king - 1)).path("pending").path("options").toString());
+    }
+
+    @Test
+    void theWhiteWolfKingAndTheWolvesKnowEachOther() throws Exception {
+        Game game = whiteWolfGame(false);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        List<Integer> wolves = seats.get("狼人");
+        List<Integer> team = new ArrayList<>(wolves);
+        team.add(king);
+        team.sort(Integer::compareTo);
+        for (int seat : team) {
+            List<Integer> seen = new ArrayList<>();
+            game.snapshot(game.players.get(seat - 1)).path("nightInfo").path("teammateSeats").forEach(node -> seen.add(node.asInt()));
+            seen.add(seat);
+            seen.sort(Integer::compareTo);
+            Assertions.assertEquals(team, seen.stream().distinct().toList(), seat + " 号看到的狼队");
+        }
+    }
+
+    @Test
+    void aDueledWhiteWolfKingTakesNoOne() throws Exception {
+        Game game = whiteWolfGame(false);
+        int king = whiteWolfToDaySpeech(game);
+        int knight = game.seatsByRole().get("骑士").get(0);
+        Assertions.assertEquals(0, duel(game, knight, king).path("code").asInt());
+        Assertions.assertFalse(aliveInDb(game, king));
+        JsonNode ask = game.snapshot(game.players.get(king - 1)).path("pending");
+        Assertions.assertEquals("skill_ask", ask.path("kind").asText(), ask.toString());
+        Assertions.assertEquals("[\"skip\"]", ask.path("options").toString(), "被决斗出局不能带人");
+    }
+
+    @Test
+    void aPlainWolfOnTheWhiteWolfKingBoardExplodesWithoutPicking() throws Exception {
+        Game game = whiteWolfGame(false);
+        whiteWolfToDaySpeech(game);
+        int wolf = game.seatsByRole().get("狼人").get(0);
+        JsonNode data = explode(game, wolf);
+        Assertions.assertEquals("last_words", data.path("currentPending").path("kind").asText(), "普通狼人自爆没有选目标这一步");
+        Assertions.assertTrue(noPending(game.snapshot(game.players.get(wolf - 1))) ||
+                "last_words".equals(game.snapshot(game.players.get(wolf - 1)).path("pending").path("kind").asText()));
+    }
+
+    @Test
+    void aSheriffWhiteWolfKingTakesThenSpeaksThenPassesTheBadge() throws Exception {
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        int villager = seats.get("平民").get(1);
+        game.finishNight(seats.get("平民").get(0), null);
+        game.sheriff(king, "{\"candidate\":true}");
+        game.advance(game.host, "{\"action\":\"close_sheriff_signup\"}");
+        Assertions.assertEquals(king, game.snapshot(game.host).path("sheriffSeatNo").asInt(), "只有一人上警直接当选");
+        game.skipPending();
+        Assertions.assertEquals("day_speech", game.advance(game.host, "{\"action\":\"start_speech\"}").path("data").path("currentPhase").asText());
+        Assertions.assertEquals("hunter_shot", explode(game, king).path("pending").path("kind").asText(), "先带人");
+        take(game, king, villager);
+        game.skill(villager, "{\"decision\":\"skip\"}");
+        JsonNode afterWords = skipLastWords(game);
+        Assertions.assertEquals("skill_pending", afterWords.path("currentPhase").asText(), afterWords.toString());
+        Assertions.assertEquals("badge", game.snapshot(game.players.get(king - 1)).path("pending").path("kind").asText(), "最后移交警徽");
+    }
+
+    @Test
+    void aTakenSheriffPassesTheBadge() throws Exception {
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        int seer = seats.get("预言家").get(0);
+        game.finishNight(seats.get("平民").get(0), null);
+        game.sheriff(seer, "{\"candidate\":true}");
+        game.advance(game.host, "{\"action\":\"close_sheriff_signup\"}");
+        game.skipPending();
+        game.advance(game.host, "{\"action\":\"start_speech\"}");
+        explode(game, king);
+        take(game, king, seer);
+        game.skill(seer, "{\"decision\":\"skip\"}");
+        skipLastWords(game);
+        Assertions.assertEquals("badge", game.snapshot(game.players.get(seer - 1)).path("pending").path("kind").asText(), "被带走的警长留完遗言移交警徽");
+    }
+
+    @Test
+    void aWhiteWolfKingExplodingOnStagePicksBeforeLastNightIsAnnounced() throws Exception {
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        int knifed = seats.get("平民").get(0);
+        int villager = seats.get("平民").get(1);
+        toSheriffSpeech(game, knifed, king, seats.get("预言家").get(0), villager);
+        JsonNode data = explode(game, king);
+        Assertions.assertEquals(king + "号自爆", data.path("latestAnnouncement").asText(), "先自爆再选，死讯还没公布");
+        Assertions.assertEquals("hunter_shot", data.path("pending").path("kind").asText(), data.toString());
+        Assertions.assertTrue(game.player(data, knifed).path("alive").asBoolean(), "昨夜死讯还没公布");
+        JsonNode taken = take(game, king, villager);
+        String text = taken.path("latestAnnouncement").asText();
+        Assertions.assertTrue(text.contains(king + "号发动技能，带走了" + villager + "号，警长竞选推迟到明天"), text);
+        Assertions.assertTrue(text.contains("昨夜出局：" + knifed + "号"), text);
+        Assertions.assertFalse(game.player(taken, knifed).path("alive").asBoolean(), "带完人才公布昨夜死讯");
+        Assertions.assertFalse(game.player(taken, villager).path("alive").asBoolean());
+        JsonNode announce = game.skipPending();
+        Assertions.assertEquals("day_announce", announce.path("currentPhase").asText(), announce.toString());
+        Assertions.assertTrue(announce.path("nightNext").asBoolean(), "公布完死讯直接天黑");
+        game.advance(game.host, "{\"action\":\"start_night\"}");
+        JsonNode dayTwo = game.finishNight();
+        Assertions.assertEquals(seats.get("预言家").get(0), dayTwo.path("sheriffSeatNo").asInt(),
+                "自爆的白狼王和被带走的人都不在接着选的名单里，警上只剩预言家，直接当选：" + dayTwo.path("latestAnnouncement").asText());
+    }
+
+    @Test
+    void explodingOnStageWithoutTakingStillDefersTheElection() throws Exception {
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        toSheriffSpeech(game, null, king, seats.get("预言家").get(0));
+        explode(game, king);
+        JsonNode skipped = game.skill(king, "{\"decision\":\"skip\"}");
+        Assertions.assertEquals("last_words", skipped.path("currentPending").path("kind").asText(), "不带人，接着是他的遗言：" + skipped);
+        JsonNode announce = skipLastWords(game);
+        Assertions.assertEquals("day_announce", announce.path("currentPhase").asText(), announce.toString());
+        Assertions.assertTrue(announce.path("latestAnnouncement").asText().contains(king + "号自爆，警长竞选推迟到明天"), announce.path("latestAnnouncement").asText());
+        Assertions.assertTrue(announce.path("nightNext").asBoolean());
+    }
+
+    @Test
+    void takingSomeoneAlreadyKnifedLastNightIsWasted() throws Exception {
+        // roles/白狼王.md：警上带走的人昨夜已经死了（死讯没公布）→ 按昨夜的死法处理，带人公告照常，只算一次出局
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        int knifed = seats.get("平民").get(0);
+        toSheriffSpeech(game, knifed, king, seats.get("预言家").get(0));
+        explode(game, king);
+        JsonNode taken = take(game, king, knifed);
+        String text = taken.path("latestAnnouncement").asText();
+        Assertions.assertTrue(text.contains(king + "号发动技能，带走了" + knifed + "号"), text);
+        Assertions.assertEquals("[" + knifed + "]", nightDeathsOf(taken, 1).toString(), "他还是昨夜的死者");
+        Integer dead = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM judge_room_players WHERE room_id = ? AND is_playing = 1 AND alive = 0",
+                Integer.class, game.roomId);
+        Assertions.assertEquals(2, dead, "只有白狼王和昨夜被刀的人出局");
+        Integer asks = 0;
+        JsonNode view = game.snapshot(game.host);
+        for (int i = 0; i < 10 && "skill_pending".equals(view.path("currentPhase").asText())
+                && !"last_words".equals(view.path("currentPending").path("kind").asText()); i++) {
+            asks++;
+            view = game.expireDeadline();
+        }
+        Assertions.assertEquals(1, asks, "他只被问一次技能（按昨夜死算）");
+    }
+
+    @Test
+    void theLastWolfWhiteWolfKingExplodingOnStageEndsTheGame() throws Exception {
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        toSheriffSpeech(game, null, king, seats.get("预言家").get(0));
+        markDead(game, seats.get("狼人"));
+        JsonNode data = explode(game, king);
+        Assertions.assertEquals("finished", data.path("roomStatus").asText(), data.path("latestAnnouncement").asText());
+        Assertions.assertEquals("好人", data.path("winnerCamp").asText());
+        Assertions.assertTrue(noPending(data));
+    }
+
+    @Test
+    void wolvesWhoDiedLastNightCountAsGoneWhenTheKingExplodesOnStage() throws Exception {
+        // 警上昨夜死讯还没公布：别的狼都在昨夜死了，白狼王就是最后一只狼，自爆不能带人，公布死讯后好人胜
+        Game game = whiteWolfGame(true);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int king = seats.get("白狼王").get(0);
+        List<Integer> wolves = seats.get("狼人");
+        markDead(game, wolves.subList(0, 2));
+        toSheriffSpeech(game, wolves.get(2), king, seats.get("预言家").get(0));
+        JsonNode data = explode(game, king);
+        Assertions.assertEquals("finished", data.path("roomStatus").asText(), data.path("latestAnnouncement").asText());
+        Assertions.assertEquals("好人", data.path("winnerCamp").asText());
+        Assertions.assertTrue(noPending(data));
+    }
+
+    @Test
+    void nobodyElseSeesTheWhiteWolfKingPicking() throws Exception {
+        for (boolean onStage : List.of(false, true)) {
+            Game game = whiteWolfGame(onStage);
+            Map<String, List<Integer>> seats = game.seatsByRole();
+            int king = seats.get("白狼王").get(0);
+            if (onStage) {
+                toSheriffSpeech(game, seats.get("平民").get(0), king, seats.get("预言家").get(0));
+            } else {
+                whiteWolfToDaySpeech(game);
+            }
+            explode(game, king);
+            assertNoLeaks(game);
+            take(game, king, seats.get("平民").get(1));
+            assertNoLeaks(game);
+        }
+    }
+
+    @Test
+    void theSeerSeesTheWhiteWolfKingAsAWolf() throws Exception {
+        Game game = whiteWolfGame(false);
+        Map<String, List<Integer>> seats = game.seatsByRole();
+        int seer = seats.get("预言家").get(0);
+        untilStep(game, "seer");
+        game.act(seer, "check", seats.get("白狼王").get(0));
+        Assertions.assertEquals("狼人", game.snapshot(game.players.get(seer - 1)).path("nightInfo").path("checkResult").asText());
+    }
+
+    @Test
+    void noPlayerSeesAnotherPlayersSecretsOnTheWhiteWolfKingBoard() throws Exception {
+        playAndScan(whiteWolfGame(false), 60);
     }
 
     @Test
@@ -3532,6 +3953,7 @@ class JudgeFlowIntegrationTests {
                     knifed = true;
                     List<Integer> wolves = new ArrayList<>(roles.getOrDefault("狼人", List.of()));
                     wolves.addAll(roles.getOrDefault("黑狼王", List.of()));
+                    wolves.addAll(roles.getOrDefault("白狼王", List.of()));
                     for (int wolf : wolves) {
                         if (player(view, wolf).path("alive").asBoolean()) {
                             act(wolf, "kill", knife);

@@ -148,3 +148,41 @@ test('fitGrowsTheStageToTheScreenBottom', () => {
   assert.ok(fitStageHeight({ ...base, bottom: 900 }) < 652)
   assert.equal(fitStageHeight({ ...base, windowHeight: 0 }), null)
 })
+
+test('seatsOfPlayersWhoAreOutSayHowTheyWentOut', () => {
+  // 用户给定：出局的人头像上打标签（放逐 / 死亡 / 自爆 …），只读全场公开的对局记录，所有人看到的一样
+  const gone = new Set([2, 3, 4, 5, 6, 7, 8, 12])
+  const table = players.map((player) => ({ ...player, alive: !gone.has(player.seatNo) }))
+  const rounds = [
+    { dayNo: 1, nightDeaths: [2], exile: [{ eliminatedSeatNo: 3 }], skills: [
+      { kind: 'self_destruct', actorSeatNo: 4 },
+      { kind: 'hunter_shot', actorSeatNo: 4, targetSeatNo: 5 },
+      { kind: 'martyr', actorSeatNo: 3, targetSeatNo: 6 },
+    ] },
+    { dayNo: 2, nightDeaths: [], exile: [], skills: [
+      { kind: 'duel', actorSeatNo: 9, targetSeatNo: 7, result: 'wolf' },
+      { kind: 'force_out', actorSeatNo: null, targetSeatNo: 8 },
+    ] },
+  ]
+  for (const view of ['night', 'speech', 'vote', 'pending', 'announce']) {
+    const seats = seatsOf(stageLayout(room('day_speech', me(1), { players: table, rounds }), view))
+    assert.deepEqual(
+      [2, 3, 4, 5, 6, 7, 8, 12, 1, 9].map((seat) => seats.get(seat).fate),
+      ['死亡', '放逐', '自爆', '带走', '殉情', '决斗', '判罚', '出局', '', ''],
+      view,
+    )
+  }
+  // 决斗的是好人：骑士自己出局
+  const lost = [{ dayNo: 1, nightDeaths: [], exile: [], skills: [{ kind: 'duel', actorSeatNo: 9, targetSeatNo: 7, result: 'good' }] }]
+  const knightOut = players.map((player) => ({ ...player, alive: player.seatNo !== 9 }))
+  const after = seatsOf(stageLayout(room('day_speech', me(1), { players: knightOut, rounds: lost }), 'speech'))
+  assert.deepEqual([after.get(9).fate, after.get(7).fate], ['决斗', ''])
+  // 警上被带走的人昨夜已经死了：算昨夜死的；记录里有、人还活着（死讯没公布）的不打标签
+  const both = [{ dayNo: 1, nightDeaths: [5, 10], exile: [], skills: [{ kind: 'hunter_shot', actorSeatNo: 4, targetSeatNo: 5 }] }]
+  const early = players.map((player) => ({ ...player, alive: player.seatNo !== 5 }))
+  const stage = seatsOf(stageLayout(room('day_announce', me(1), { players: early, rounds: both }), 'announce'))
+  assert.deepEqual([stage.get(5).fate, stage.get(10).fate], ['死亡', ''])
+  // 法官和玩家看到的标签一样
+  const judge = seatsOf(stageLayout(room('day_speech', { seatNo: null }, { players: table, rounds, judgeViewer: true }), 'speech'))
+  assert.equal(judge.get(4).fate, '自爆')
+})

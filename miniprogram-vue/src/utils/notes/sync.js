@@ -47,7 +47,8 @@ function outsOf(round) {
   for (const no of round.nightDeaths || []) outs[no] = 'night'
   for (const item of round.exile || []) if (item?.eliminatedSeatNo) outs[item.eliminatedSeatNo] = 'exile'
   for (const skill of round.skills || []) {
-    if (skill.kind === 'hunter_shot' && skill.targetSeatNo) outs[skill.targetSeatNo] = 'shot'
+    // 警上被白狼王带走的人要是昨夜已经死了，还按昨夜出局记（roles/白狼王.md）
+    if (skill.kind === 'hunter_shot' && skill.targetSeatNo) outs[skill.targetSeatNo] = outs[skill.targetSeatNo] === 'night' ? 'night' : 'shot'
     else if (skill.kind === 'self_destruct' && skill.actorSeatNo) outs[skill.actorSeatNo] = 'boom'
     else if (skill.kind === 'force_out' && (skill.targetSeatNo || skill.actorSeatNo)) outs[skill.targetSeatNo || skill.actorSeatNo] = 'force'
   }

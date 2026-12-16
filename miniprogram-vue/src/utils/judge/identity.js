@@ -30,6 +30,8 @@ export function identityCard(snapshot, board) {
     alive: self.alive !== false,
     // 自爆、决斗按钮只放在身份弹层里：别人看不到谁的弹层多一个按钮；能不能用只看本人快照
     canSelfDestruct: Boolean(snapshot.dayInfo?.canSelfDestruct),
+    // 点「自爆」时的确认只问要不要自爆（用户给定）：之后的带人、遗言由引擎走，不在这里解释；所有能自爆的角色同一句
+    selfDestructText: '确定自爆？',
     canDuel: Boolean(snapshot.dayInfo?.canDuel),
     duel: duelButton(snapshot, self),
   }

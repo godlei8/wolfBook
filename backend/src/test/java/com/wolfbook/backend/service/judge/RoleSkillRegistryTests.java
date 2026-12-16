@@ -152,8 +152,32 @@ class RoleSkillRegistryTests {
     }
 
     @Test
+    void whiteWolfKingBoardIsFull() {
+        // 11 白狼王骑士：白狼王跟狼队一起刀、能自爆，自爆后能带走一人；出局时不能开枪
+        assertEquals(JudgeSupportLevels.FULL, RoleSkillRegistry.supportLevel(List.of(
+                role("平民", "好人", "villager"), role("预言家", "好人", "seer"), role("女巫", "好人", "witch"),
+                role("骑士", "好人", "knight"), role("守卫", "好人", "guard"), role("狼人", "狼人", "wolf"),
+                role("白狼王", "狼人", "white_wolf_king"))));
+        Mechanic whiteWolfKing = Mechanic.fromCode("white_wolf_king").orElseThrow();
+        assertTrue(whiteWolfKing.wolfTeam());
+        assertEquals(NightKind.WOLF, whiteWolfKing.nightKind());
+        assertEquals(Set.of("kill", "none"), whiteWolfKing.actions());
+        assertTrue(whiteWolfKing.canSelfDestruct());
+        assertFalse(whiteWolfKing.canShoot(), "被刀、被放逐、被毒出局都不能带人");
+        assertTrue(whiteWolfKing.takesOnSelfDestruct());
+        assertEquals(whiteWolfKing, RoleSkillRegistry.legacyMechanic("白狼王").orElseThrow());
+    }
+
+    @Test
+    void onlyTheWhiteWolfKingTakesSomeoneWhenExploding() {
+        for (Mechanic mechanic : Mechanic.values()) {
+            assertEquals("white_wolf_king".equals(mechanic.code()), mechanic.takesOnSelfDestruct(), mechanic.code());
+        }
+    }
+
+    @Test
     void onlyWolvesAndWolfKingsCanSelfDestruct() {
-        Set<Mechanic> exploders = Set.of(Mechanic.WOLF, Mechanic.WOLF_KING);
+        Set<Mechanic> exploders = Set.of(Mechanic.WOLF, Mechanic.WOLF_KING, Mechanic.fromCode("white_wolf_king").orElseThrow());
         for (Mechanic mechanic : Mechanic.values()) {
             assertEquals(exploders.contains(mechanic), mechanic.canSelfDestruct(), mechanic.code());
         }

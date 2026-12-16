@@ -96,3 +96,12 @@ test('tappingASeatOpensItsSheet', () => {
   assert.deepEqual(judgeSeatSheet(speaking, 10).items, [], '出局的人只看经历')
   assert.equal(judgeSeatSheet({ ...speaking, judgeViewer: false }, 9), null)
 })
+
+test('theWhiteWolfKingsKnifeCountsWithTheWolves', () => {
+  const lineup = players.map((player) => (player.seatNo === 12 ? { ...player, roleName: '白狼王', mechanic: 'white_wolf_king' } : player))
+  const snapshot = room('night_action', { players: lineup, currentStep: { kind: 'wolf', roleName: '狼人' }, nightActions: [kill(1, 5), kill(12, 5), kill(3, 6)] })
+  const marks = judgeSeatMarks(snapshot, 'night')
+  assert.equal(marks.get(12).tag, '刀5')
+  assert.equal(marks.get(12).ring, 'act', '狼人那一步白狼王也亮起来')
+  assert.deepEqual([marks.get(5).tag, marks.get(5).ring], ['刀口', 'target'])
+})

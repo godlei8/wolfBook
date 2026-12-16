@@ -13,7 +13,7 @@ const LEGACY = { 刀人: 'kill', 解药: 'save', 毒药: 'poison', 查验: 'chec
 const VERBS = { kill: '刀', kill_pierce: '破盾刀', learn: '学习', save: '用解药救', poison: '毒', check: '验', guard: '守', charm: '魅惑' }
 // 按人看里的短说法
 const STORY_VERBS = { kill: '刀', kill_pierce: '破盾刀', learn: '学', save: '救', poison: '毒', check: '验', guard: '守', charm: '魅惑' }
-const PASS = { wolf: '空刀', wolf_king: '空刀', witch: '不用药', guard: '空守' }
+const PASS = { wolf: '空刀', wolf_king: '空刀', white_wolf_king: '空刀', witch: '不用药', guard: '空守' }
 
 const CAUSES = { knife: '被刀', guard_save: '同守同救', pierce: '破盾刀', poison: '被毒', bounce: '毒被弹回', mech_poison: '被毒', martyr: '殉情' }
 
@@ -140,7 +140,7 @@ function eventOf(skill, person) {
   const b = skill.targetSeatNo ? person(skill.targetSeatNo) : null
   switch (skill.kind) {
     case 'hunter_shot':
-      // 猎人、狼王同一句，不暴露是谁开的枪
+      // 猎人、狼王、白狼王自爆带人同一句，不暴露是谁
       return { tag: '技能', kind: 'skill', a, text: '发动技能，带走了', b }
     case 'badge_passed':
       return b ? { tag: '警徽', kind: 'badge', a, text: '把警徽交给', b } : { tag: '警徽', kind: 'badge', a, text: '撕掉了警徽', b: null }

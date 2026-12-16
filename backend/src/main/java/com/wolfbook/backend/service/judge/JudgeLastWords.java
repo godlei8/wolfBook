@@ -8,7 +8,7 @@ import java.util.Random;
 /**
  * 出局待办（通用流程 9、12「遗言」）：纯逻辑，读写库在 JudgeService。
  * <ul>
- *   <li>每个出局者一条技能询问（自爆的不问）；选了发动再插一条开枪。</li>
+ *   <li>每个出局者一条技能询问（自爆的不问；白狼王自爆直接一条 20 秒的带人，和开枪同一种）；选了发动再插一条开枪。</li>
  *   <li>遗言：第一夜死的 120 秒，之后夜里死的没有；白天被放逐、被开枪带走、决斗出局、殉情 120 秒；自爆的狼 60 秒；被法官点杀的没有。</li>
  *   <li>出局的警长一条移交警徽。</li>
  * </ul>
@@ -38,6 +38,8 @@ public final class JudgeLastWords {
         SHOT,
         /** 狼人自爆。 */
         SELF_DESTRUCT,
+        /** 白狼王自爆：先选带人的目标，再留遗言。 */
+        SELF_DESTRUCT_TAKING,
         /** 被法官点杀。 */
         FORCE_OUT,
         /** 被骑士决斗出局的狼，或决斗输了的骑士。 */
@@ -62,7 +64,7 @@ public final class JudgeLastWords {
         return switch (cause) {
             case NIGHT -> dayNo <= 1 ? LAST_WORDS_SECONDS : 0;
             case EXILE, SHOT, DUEL, MARTYR -> LAST_WORDS_SECONDS;
-            case SELF_DESTRUCT -> SELF_DESTRUCT_LAST_WORDS_SECONDS;
+            case SELF_DESTRUCT, SELF_DESTRUCT_TAKING -> SELF_DESTRUCT_LAST_WORDS_SECONDS;
             case FORCE_OUT -> 0;
         };
     }
@@ -79,7 +81,10 @@ public final class JudgeLastWords {
         List<Item> badges = new ArrayList<>();
         List<Out> sorted = outs.stream().sorted(Comparator.comparingInt(Out::seat)).toList();
         for (Out out : sorted) {
-            if (out.cause() != Cause.SELF_DESTRUCT) {
+            if (out.cause() == Cause.SELF_DESTRUCT_TAKING) {
+                // 白狼王自爆：不问发不发动，直接选带人的目标（和开枪是同一种待办）
+                skills.add(new Item(out.seat(), HUNTER_SHOT, HUNTER_SHOT_SECONDS));
+            } else if (out.cause() != Cause.SELF_DESTRUCT) {
                 skills.add(new Item(out.seat(), SKILL_ASK, SKILL_ASK_SECONDS));
             }
         }

@@ -209,7 +209,7 @@ test('wolfStepConfirmAndReselect', () => {
     { seatNo: 1, targetSeatNo: 7, decided: true, confirmed: true },
     { seatNo: 2, targetSeatNo: null, decided: true, confirmed: true },
   ] } }))
-  assert.equal(all.done, '都确定了，5 秒后结束')
+  assert.equal(all.done, '都确定了')
 })
 
 test('armedMechWolfKnifesAloneInTheWolfStep', () => {
@@ -222,7 +222,7 @@ test('armedMechWolfKnifesAloneInTheWolfStep', () => {
   assert.equal(picked.knife.text, '3 号 · 1 票')
   assert.ok(picked.buttons.some((button) => button.action === 'confirm'))
   const confirmed = nightPanel(night('wolf', '狼人', mechSelf, { line: 'x', nightInfo: { armed: true, myAction: 'kill', myTarget: 3, myConfirmed: true } }))
-  assert.equal(confirmed.done, '都确定了，5 秒后结束')
+  assert.equal(confirmed.done, '都确定了')
 })
 
 const mech = (info, extra = {}) => night('mech_wolf', '机械狼', me(6), { line: '机械狼请睁眼', nightInfo: info, extra })
@@ -232,7 +232,7 @@ test('mechWolfLearnsFirst', () => {
   const info = { armed: false, learned: null, learnedEffective: false }
   const panel = nightPanel(mech(info), 3)
   assert.equal(panel.kind, 'mech_wolf')
-  assert.equal(panel.learnedText, '还没学习，本局可以学一次')
+  assert.equal(panel.learnedText, '还没学习')
   assert.equal(panel.armedText, '', '第一晚不报能不能开刀')
   assert.deepEqual(panel.buttons.map((button) => [button.action, button.label, button.target]),
     [['learn', '学习 3 号', 3], ['none', '今晚不行动', null]])
@@ -244,7 +244,7 @@ test('mechWolfToldItsKnifeStateFromTheSecondNight', () => {
   assert.equal(armed.armedText, '能开刀：刀口到狼人那一步再选')
   assert.deepEqual(actionsOf(armed), ['guard'], '带刀时技能照样在这一步用，刀口不在这一步')
   const not = nightPanel(mech({ armed: false, learned: 'guard', learnedRole: '守卫', learnedEffective: true }, { currentDay: 2 }), 5)
-  assert.equal(not.armedText, '还不能开刀（狼人还在）')
+  assert.equal(not.armedText, '还不能开刀')
 })
 
 test('mechWolfWithTheWolfSkillUsesThePierceKnifeInItsOwnStep', () => {

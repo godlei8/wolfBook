@@ -8,7 +8,7 @@ import { pendingPanel } from '../../../utils/judge/pending.js'
 import { dayNews } from '../../../utils/judge/day.js'
 import { gameAreaStyle, stageLayout } from '../../../utils/judge/stage.js'
 import { useStageFit } from '../../../utils/judge/stage-fit.js'
-import { seatFaces } from '../../../utils/judge/seat-face.js'
+import { seatFaces, seatLine } from '../../../utils/judge/seat-face.js'
 
 const props = defineProps({
   snapshot: { type: Object, required: true },
@@ -42,8 +42,13 @@ function faces(seats) {
   return seatFaces(props.snapshot, seats)
 }
 
+// 带座位号的一句话拆成文字和头像（seat-face.js 的 seatLine），不只写数字
+function line(text) {
+  return seatLine(props.snapshot, text)
+}
+
 function seatClass(seat) {
-  return { 'nt-seat--dim': seat.dim, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
+  return { 'nt-seat--dim': seat.dim && !seat.dead, 'nt-seat--gone': seat.dim && seat.dead, 'nt-seat--on': seat.selected, 'nt-seat--speaking': seat.speaking, 'nt-seat--out': seat.out, 'nt-seat--target': seat.target }
 }
 
 function tapSeat(seat) {
@@ -83,6 +88,7 @@ function tapButton(button) {
             <view v-else class="nt-token__text nt-seat__text">{{ seat.initial }}</view>
           </view>
           <text class="nt-seat__no">{{ seat.seatNo }}</text>
+          <text v-if="seat.fate" class="nt-seat__fate">{{ seat.fate }}</text>
           <text v-if="seat.role" class="nt-seat__role" :style="{ backgroundColor: seat.roleColor }">{{ seat.role }}</text>
           <text v-if="seat.tag" class="nt-seat__tag" :class="seat.tagKind ? `nt-seat__tag--${seat.tagKind}` : ''">{{ seat.tag }}</text>
           <text v-if="seat.count" class="nt-seat__count" :class="`nt-seat__count--${seat.countKind}`">{{ seat.count }}</text>
@@ -95,7 +101,7 @@ function tapButton(button) {
           <block v-if="panel.kind === 'waiting'">
             <text class="nt-scene__icon">☾</text>
             <text class="nt-scene__title">{{ panel.title }}</text>
-            <text v-if="panel.detail" class="nt-scene__text">{{ panel.detail }}</text>
+            <view v-if="panel.detail" class="nt-line nt-line--center nt-scene__text"><block v-for="part in line(panel.detail)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
           </block>
           <block v-else>
             <text class="nt-scene__kicker">{{ panel.kind === 'last_words' ? '遗言' : '出局' }}</text>
@@ -126,15 +132,12 @@ function tapButton(button) {
 
     <view class="nt-gutter nt-game__area" :style="gameAreaStyle(bar)">
       <view class="nt-panel nt-game__panel">
-        <!-- 「等待出局玩家确认」「X 号留遗言」这类主句在中间卡片和标题行里已经有了，面板从明细开始 -->
+        <!-- 「等待出局玩家确认」「X 号留遗言」这类主句在中间卡片和标题行里已经有了，面板只放今天的公开事件和按钮；到点会怎样不解释（用户给定） -->
         <block v-if="panel.kind === 'waiting'">
-          <text v-if="news" class="jv-news">{{ news }}</text>
-          <text class="nt-game__hint">出局的玩家在自己手机上处理，超时当作不发动。</text>
+          <view v-if="news" class="nt-line jv-news"><block v-for="part in line(news)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
         </block>
         <block v-else>
-          <text v-if="news" class="jv-news">{{ news }}</text>
-          <text v-if="panel.needsTarget" class="nt-game__hint">点两侧的座位选人，再点下面的按钮。</text>
-          <text v-if="panel.hint" class="nt-game__hint">{{ panel.hint }}</text>
+          <view v-if="news" class="nt-line jv-news"><block v-for="part in line(news)" :key="part.key"><view v-if="part.face" class="nt-face"><view class="nt-token nt-face__token"><image v-if="part.face.avatar" class="nt-token__img" :src="part.face.avatar" mode="aspectFill" /><view v-else class="nt-token__text">{{ part.face.initial }}</view></view><text class="nt-face__no">{{ part.face.seatNo }}</text></view><text v-else class="nt-line__text">{{ part.text }}</text></block></view>
           <view class="nt-game__buttons">
             <view hover-class="nt-btn--down" :hover-stay-time="70"
               v-for="button in panel.buttons"
@@ -153,7 +156,6 @@ function tapButton(button) {
 <style scoped lang="scss">
 /* 今天白天的公开事件（决斗、自爆、开枪、殉情），遗言和接着发言时还看得到 */
 .jv-news {
-  display: block;
   padding: 14rpx 20rpx;
   border-radius: 18rpx;
   background: var(--panel-sunk);

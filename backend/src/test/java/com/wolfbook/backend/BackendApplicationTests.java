@@ -64,9 +64,28 @@ class BackendApplicationTests {
         // 狼美人骑士：狼美人、骑士有了机制 → 可以开无法官
         mockMvc.perform(get("/api/boards/1"))
                 .andExpect(jsonPath("$.data.judgeSupportLevel").value("full"));
-        // 白狼王骑士：白狼王还没有机制 → 只能有法官
+        // 白狼王骑士：白狼王有了机制 → 可以开无法官
         mockMvc.perform(get("/api/boards/4"))
-                .andExpect(jsonPath("$.data.judgeSupportLevel").value("partial"));
+                .andExpect(jsonPath("$.data.judgeSupportLevel").value("full"));
+        // 阵容里有还没有机制的角色（石像鬼）→ 只能有法官
+        String adminToken = loginAndGetAdminToken();
+        String created = mockMvc.perform(post("/admin/boards")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "石像鬼测试板", "playerCount": 6, "difficulty": "进阶",
+                                 "roles": [{"roleId": 13, "count": 1}, {"roleId": 6, "count": 1}, {"roleId": 1, "count": 1}, {"roleId": 9, "count": 3}]}
+                                """))
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn().getResponse().getContentAsString();
+        int boardId = objectMapper.readTree(created).path("data").path("id").asInt();
+        try {
+            mockMvc.perform(get("/api/boards/{id}", boardId))
+                    .andExpect(jsonPath("$.data.judgeSupportLevel").value("partial"));
+        } finally {
+            mockMvc.perform(delete("/admin/boards/{id}", boardId).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("$.code").value(0));
+        }
     }
 
     @Test
@@ -1170,11 +1189,13 @@ class BackendApplicationTests {
     }
 
     @Test
-    void mechanicsEndpointListsTheTwelveMechanics() throws Exception {
+    void mechanicsEndpointListsTheThirteenMechanics() throws Exception {
         String adminToken = loginAndGetAdminToken();
         mockMvc.perform(get("/admin/roles/mechanics").header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.length()").value(12))
+                .andExpect(jsonPath("$.data.length()").value(13))
+                .andExpect(jsonPath("$.data[?(@.code == 'white_wolf_king')].label").value("白狼王"))
+                .andExpect(jsonPath("$.data[?(@.code == 'white_wolf_king')].canSelfDestruct").value(true))
                 .andExpect(jsonPath("$.data[?(@.code == 'mech_wolf')].nightPriority").value(0))
                 .andExpect(jsonPath("$.data[?(@.code == 'mech_wolf')].wolfTeam").value(false))
                 .andExpect(jsonPath("$.data[?(@.code == 'psychic')].label").value("通灵师"))
@@ -1197,7 +1218,8 @@ class BackendApplicationTests {
                 .andExpect(jsonPath("$.data[?(@.name == '通灵师')].mechanic").value("psychic"))
                 .andExpect(jsonPath("$.data[?(@.name == '骑士')].mechanic").value("knight"))
                 .andExpect(jsonPath("$.data[?(@.name == '狼美人')].mechanic").value("wolf_beauty"))
-                .andExpect(jsonPath("$.data[?(@.name == '白狼王')].mechanic").value(org.hamcrest.Matchers.contains((Object) null)));
+                .andExpect(jsonPath("$.data[?(@.name == '白狼王')].mechanic").value("white_wolf_king"))
+                .andExpect(jsonPath("$.data[?(@.name == '石像鬼')].mechanic").value(org.hamcrest.Matchers.contains((Object) null)));
     }
 
     @Test

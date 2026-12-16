@@ -69,12 +69,12 @@ test('announceShowsTheChosenSpeechOrder', () => {
   const other = announcePanel(room('day_announce', me(4), { sheriffSeatNo: 2, rounds: [round], sheriffOrder: 'right' }), now)
   assert.equal(other.chosenOrderText, '警长选了警右')
   const waiting = announcePanel(room('day_announce', me(4), { sheriffSeatNo: 2, rounds: [round], sheriffOrder: null, phaseDeadline: deadline }), now)
-  assert.equal(waiting.chosenOrderText, '等警长选择，没选系统随机警左或警右')
+  assert.equal(waiting.chosenOrderText, '等警长选')
   const deciding = announcePanel(room('day_announce', me(2), { sheriffSeatNo: 2, rounds: [round], sheriffOrder: null, phaseDeadline: deadline }), now)
-  assert.equal(deciding.chosenOrderText, '12 秒内选好，没选系统随机警左或警右')
+  assert.equal(deciding.chosenOrderText, '请选发言顺序')
   const sheriff = announcePanel(room('day_announce', me(2), { sheriffSeatNo: 2, rounds: [round], sheriffOrder: 'left' }))
   assert.equal(sheriff.chosenOrder, 'left')
-  assert.equal(sheriff.chosenOrderText, '你选了警左，开始发言前还能改')
+  assert.equal(sheriff.chosenOrderText, '你选了警左')
 })
 
 test('sheriffVoteSaysWhyYouCannotVote', () => {
@@ -89,14 +89,16 @@ test('theSheriffSpeakerCanEndTheirSpeech', () => {
   assert.equal(sheriffPanel({ ...speaking, currentPhase: 'sheriff_vote' }).isSpeaker, false, '投票阶段没有发言人')
 })
 
-test('theAnnouncementCountsDownToSpeechOrNight', () => {
-  // 用户给定：公布死讯后停 5 秒自动开始发言；警上自爆那天自动天黑
+test('theAnnouncementDoesNotExplainWhatHappensNext', () => {
+  // 用户给定：到点开始发言 / 天黑由系统走，面板不解释；倒计时在标题行
   const deadline = '2026-11-13T20:00:05'
   const now = Date.parse('2026-11-13T20:00:02+08:00')
-  assert.equal(announcePanel(room('day_announce', me(2), { phaseDeadline: deadline }), now).hint, '3 秒后自动开始发言')
-  assert.equal(announcePanel(room('day_announce', me(2), { phaseDeadline: deadline, nightNext: true }), now).hint, '3 秒后自动天黑')
-  assert.equal(announcePanel(room('day_announce', me(2), { sheriffSeatNo: 2, phaseDeadline: deadline }), now).hint, '3 秒后自动开始发言，警长最后发言')
-  assert.equal(announcePanel(room('day_announce', me(2), { phaseDeadline: null }), now).hint, '马上开始发言')
+  assert.equal(announcePanel(room('day_announce', me(2), { phaseDeadline: deadline }), now).hint, undefined)
+  assert.equal(announcePanel(room('day_announce', me(2), { sheriffSeatNo: 2, phaseDeadline: deadline, nightNext: true }), now).hint, undefined)
+  // 昨夜出局的人在中间用头像列出来，画面上这一句不再写号码（text 留给播报念）
+  const dead = announcePanel(room('day_announce', me(2), { rounds: [{ dayNo: 1, nightDeaths: [3, 5] }] }), now)
+  assert.deepEqual([dead.headline, dead.text], ['昨晚出局', '昨晚 3、5 号出局'])
+  assert.equal(announcePanel(room('day_announce', me(2), { rounds: [{ dayNo: 1, nightDeaths: [] }] }), now).headline, '昨晚是平安夜')
 })
 
 test('otherCandidatesVoteInTheSheriffPk', () => {
@@ -111,13 +113,11 @@ test('signupShowsWhatIChose', () => {
   // 实测问题 2：没选、选了不上警、上警三种要分得开
   const undecided = sheriffPanel(room('sheriff_signup', me(2), { dayInfo: { sheriffCandidate: null } }))
   assert.equal(undecided.choice, null)
-  assert.equal(undecided.choiceText, '报名只有你自己看得到，到点自动截止。')
+  assert.equal(undecided.choiceText, undefined, '选了什么写在按钮上，不另外解释')
   const declined = sheriffPanel(room('sheriff_signup', me(2), { dayInfo: { sheriffCandidate: false } }))
   assert.equal(declined.choice, 'down')
-  assert.equal(declined.choiceText, '你选了不上警，截止前还能改')
   const up = sheriffPanel(room('sheriff_signup', me(2), { dayInfo: { sheriffCandidate: true } }))
   assert.equal(up.choice, 'up')
-  assert.equal(up.choiceText, '你报名上警了，截止前还能改')
 })
 
 test('theAnnouncePanelSpellsThingsOutWithoutTheRawSentence', () => {

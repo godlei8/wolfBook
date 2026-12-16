@@ -715,6 +715,30 @@ page {
   opacity: 0.45;
 }
 
+.nt-seat--gone .nt-seat__token,
+.nt-seat--gone .nt-seat__no,
+.nt-seat--gone .nt-seat__sheriff {
+  opacity: 0.45;
+}
+
+/* 出局的人头像上的标签（放逐 / 死亡 / 自爆 …，utils/judge/stage.js 的 seatFates）：盖在头像正中，不跟着头像变淡 */
+.nt-seat__fate {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-10deg);
+  padding: 0 10rpx;
+  border-radius: 8rpx;
+  border: 3rpx solid var(--camp-wolf);
+  background: var(--ink);
+  color: var(--camp-wolf);
+  font-size: 20rpx;
+  font-weight: 900;
+  line-height: 30rpx;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
 .nt-seat--on {
   box-shadow: 0 0 0 8rpx var(--moon), 0 0 28rpx 8rpx rgba(95, 227, 224, 0.5);
 }
@@ -1156,6 +1180,26 @@ page {
   font-size: 26rpx;
   line-height: 36rpx;
   border-radius: 18rpx;
+}
+
+/* 带座位号的一句话：文字和头像排成一行（utils/judge/seat-face.js 的 seatLine），所有板子、所有阶段同一种画法；句子里的头像不变灰，出没出局句子自己会说 */
+.nt-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10rpx 16rpx;
+}
+
+.nt-line--center {
+  justify-content: center;
+}
+
+.nt-line__text {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
 }
 
 /* 中间卡片里「下一位 [头像]」「警上 [头像们]」这种一行 */

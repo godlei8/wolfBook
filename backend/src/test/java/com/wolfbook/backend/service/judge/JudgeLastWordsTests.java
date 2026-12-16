@@ -41,6 +41,23 @@ class JudgeLastWordsTests {
     }
 
     @Test
+    void anExplodedWhiteWolfKingPicksSomeoneBeforeHisLastWords() {
+        // roles/白狼王.md：自爆后直接 20 秒选带人的目标（不先问发不发动），再留 60 秒遗言，是警长最后移交警徽
+        List<Item> queue = JudgeLastWords.arrange(List.of(), 0, List.of(new Out(3, Cause.SELF_DESTRUCT_TAKING, true)), 2, new Random(1));
+        assertEquals(List.of(JudgeLastWords.HUNTER_SHOT, JudgeLastWords.LAST_WORDS, JudgeLastWords.BADGE), kinds(queue));
+        assertEquals(List.of(3, 3, 3), seats(queue));
+        assertEquals(20, queue.get(0).seconds());
+        assertEquals(60, queue.get(1).seconds());
+        assertEquals(60, JudgeLastWords.seconds(Cause.SELF_DESTRUCT_TAKING, 1));
+    }
+
+    @Test
+    void aPlainExplodedWolfIsNotAskedAnything() {
+        List<Item> queue = JudgeLastWords.arrange(List.of(), 0, List.of(new Out(3, Cause.SELF_DESTRUCT, false)), 2, new Random(1));
+        assertEquals(List.of(JudgeLastWords.LAST_WORDS), kinds(queue));
+    }
+
+    @Test
     void skillsComeFirstThenLastWordsThenBadges() {
         // 5 号是警长，第一夜和 7 号一起死：两人的技能询问 → 两人的遗言 → 5 号移交警徽
         List<Item> queue = JudgeLastWords.arrange(List.of(), 0,

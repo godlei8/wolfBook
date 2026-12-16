@@ -85,6 +85,20 @@ class NightPlanTests {
     }
 
     @Test
+    void theWhiteWolfKingKnifesWithTheWolves() {
+        // 11 白狼王骑士：守卫 → 狼人 + 白狼王 → 女巫 → 预言家 → 骑士（空步）
+        Map<Integer, RoleEntity> roles = new java.util.HashMap<>(ROLES24);
+        roles.put(10, role(10, "白狼王", "狼人", "white_wolf_king"));
+        List<NightPlan.NightStep> steps = NightPlan.build(BoardRuleDetail.empty(),
+                List.of(new BoardRoleRef(9, 4), new BoardRoleRef(1, 1), new BoardRoleRef(2, 1), new BoardRoleRef(25, 1),
+                        new BoardRoleRef(4, 1), new BoardRoleRef(6, 3), new BoardRoleRef(10, 1)), roles, 1);
+        assertEquals(List.of(NightKind.GUARD, NightKind.WOLF, NightKind.WITCH, NightKind.SEER, NightKind.IDLE),
+                steps.stream().map(NightPlan.NightStep::kind).toList());
+        assertTrue(steps.get(1).roleIds().containsAll(List.of(6, 10)), "白狼王和狼人一起刀");
+        assertEquals("骑士", steps.get(4).roleName());
+    }
+
+    @Test
     void wolfKingJoinsTheWolfStep() {
         // 狼王守卫：狼王和狼人一起睁眼刀人，不单独成步
         List<NightPlan.NightStep> steps = NightPlan.build(BoardRuleDetail.empty(),

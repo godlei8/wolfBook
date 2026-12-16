@@ -93,14 +93,14 @@ function mechActions(info) {
 function mechWolfPanel(snapshot, selection) {
   const info = snapshot.nightInfo || {}
   const day = snapshot.currentDay || 1
-  const armedText = day > 1 ? (info.armed ? '能开刀：刀口到狼人那一步再选' : '还不能开刀（狼人还在）') : ''
+  const armedText = day > 1 ? (info.armed ? '能开刀：刀口到狼人那一步再选' : '还不能开刀') : ''
   // 今晚刚学的要等天亮才记进 learned，这里按本人今晚的提交先显示（实测问题 1）
   const learnedTonight = !info.learned && info.myAction === 'learn' && info.myTarget
   const learnedText = info.learned
     ? `已学到 ${info.learnedRole || ''}${info.learnedEffective ? '' : '（下一晚生效）'}`
     : learnedTonight
       ? `今晚学了 ${seatText(info.myTarget)}${info.identityResult ? `（${info.identityResult}）` : ''}，下一晚生效`
-      : '还没学习，本局可以学一次'
+      : '还没学习'
   const result = info.checkedSeat && info.identityResult ? `${seatText(info.checkedSeat)}是${info.identityResult}` : ''
   const done = doneText(info, 'mech_wolf')
   if (done) return { kind: 'mech_wolf', armedText, learnedText, result, done, buttons: [] }
@@ -153,7 +153,7 @@ function wolfPanel(snapshot, selection) {
       text: (!pick.decided ? '还没选' : pick.targetSeatNo ? seatText(pick.targetSeatNo) : '空刀') + (pick.confirmed ? ' ✓' : ''),
     })),
     knife: knifeOf(picks),
-    done: confirmed ? (allConfirmed ? '都确定了，5 秒后结束' : '已确定，等队友确定') : '',
+    done: confirmed ? (allConfirmed ? '都确定了' : '已确定，等队友确定') : '',
     buttons,
   }
 }

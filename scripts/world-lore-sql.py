@@ -1,13 +1,13 @@
 """把 docs/design/world-lore.md 转成可重复执行的迁移 SQL。
 
-用法：python scripts/world-lore-sql.py deploy/sql/2026-11-05-world-lore-v2.sql
+用法：python scripts/world-lore-sql.py [deploy/sql/<日期>-world-lore.sql]
 
 - 「四、规则对照表」同时写进 backend/src/main/resources/prompts/world-rules.md，AI 助手的世界观资料（WORLD:1）会带上它。
 
 - 角色按名字找 id，只改 alias（真名）、title（称号）、background（身世）、relations（人物关系），文档里没有的角色不动。
 - 「一、世界」除三方势力外的几段拼成小镇简介（每段前一行是小标题），三方势力和编年史整份重灌进 world_lore id = 1。
 - 关系里写到自己（比如平民的「彼此」）的跳过；写到库里没有的角色时 SQL 里那一条会变成 NULL 角色，先跑本脚本的自检。
-- 删除角色和板子不在这里，写在迁移文件头部（见 DELETE_SQL）。
+- 传入路径时生成的 SQL 包含清理已移除角色和板子的语句。省略路径只校验设定。
 """
 import re
 import sys

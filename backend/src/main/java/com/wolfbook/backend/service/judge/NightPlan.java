@@ -23,7 +23,7 @@ import java.util.Set;
  */
 public final class NightPlan {
 
-    /** 首夜狼队多给 30 秒互认队友（默认 60 + 30 = 90，和官方手册一致）。 */
+    /** 按通用流程第 3 节，首夜狼队额外增加 30 秒互认队友，默认共 90 秒。 */
     private static final int WOLF_FIRST_NIGHT_EXTRA_SECONDS = 30;
     private static final int HUNTER_SECONDS = 10;
     /** 空步（白痴）：只播报，等 5 秒。 */

@@ -156,3 +156,23 @@ test('theJudgeSeesTheBeautyInTheWolfRowAndHerCharmAndTheKnight', () => {
   assert.equal(charmed.find((row) => row.role === '女巫').state, '还没轮到')
   assert.equal(godSeats(room({ players: beautyPlayers, nightActions: [{ actorSeatNo: 7, targetSeatNo: 5, actionType: 'kill', dayNo: 1 }] })).get(5).votes, 1, '狼美人的刀也算票')
 })
+
+test('theWhiteWolfKingKnifesInTheWolfRow', () => {
+  // 白狼王骑士：白狼王和狼人一起刀，法官的「今晚」里算在狼队那一行，他的刀也算票
+  const lineup = [
+    { seatNo: 1, roleName: '狼人', faction: '狼人', mechanic: 'wolf', alive: true, playing: true },
+    { seatNo: 7, roleName: '白狼王', faction: '狼人', mechanic: 'white_wolf_king', alive: true, playing: true },
+    { seatNo: 3, roleName: '女巫', faction: '好人', mechanic: 'witch', alive: true, playing: true },
+    { seatNo: 5, roleName: '平民', faction: '好人', mechanic: 'villager', alive: true, playing: true },
+  ]
+  const nightActions = [
+    { actorSeatNo: 1, targetSeatNo: 5, actionType: 'kill', dayNo: 1 },
+    { actorSeatNo: 7, targetSeatNo: 5, actionType: 'kill', dayNo: 1 },
+  ]
+  const rows = tonightRows(room({ players: lineup, currentStep: { index: 0, kind: 'wolf', roleName: '狼人' }, nightActions }))
+  const wolves = rows.find((row) => row.role === '狼人')
+  assert.deepEqual(wolves.seats, [1, 7])
+  assert.equal(wolves.state, '刀口 5 号 · 2 狼一致')
+  assert.equal(rows.some((row) => row.role === '白狼王'), false, '白狼王没有单独一行')
+  assert.equal(godSeats(room({ players: lineup, nightActions })).get(5).votes, 2)
+})

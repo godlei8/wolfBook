@@ -55,3 +55,12 @@ test('theKnightsDuelButtonIsGreyedOutWhenItCannotBeUsed', () => {
   assert.equal(identityCard(room({ ...knight, alive: false }, { currentPhase: 'day_speech' }), board).duel, null, '出局的骑士没有按钮')
   assert.equal(identityCard(room({ seatNo: 4, roleName: '狼人', faction: '狼人', alive: true, mechanic: 'wolf' }, { currentPhase: 'day_speech' }), board).duel, null)
 })
+
+test('theSelfDestructConfirmOnlyAsksWhetherToExplode', () => {
+  // 用户给定：确认框只问要不要自爆，之后的遗言、带人时长由引擎走，不在这里解释；所有能自爆的角色同一句
+  const wolf = { seatNo: 4, roleName: '狼人', faction: '狼人', mechanic: 'wolf', alive: true }
+  const king = { seatNo: 6, roleName: '白狼王', faction: '狼人', mechanic: 'white_wolf_king', alive: true }
+  const day = { dayInfo: { canSelfDestruct: true } }
+  assert.equal(identityCard(room(wolf, day), board).selfDestructText, '确定自爆？')
+  assert.equal(identityCard(room(king, day), board).selfDestructText, '确定自爆？')
+})

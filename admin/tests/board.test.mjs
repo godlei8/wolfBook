@@ -85,3 +85,21 @@ test('wolfBeautyKillsWithTheWolvesThenCharmsAlone', () => {
   assert.match(steps[1].action, /^狼美人请睁眼.*魅惑/)
   assert.match(steps[4].action, /^骑士请睁眼/)
 })
+
+test('theWhiteWolfKingKnifesWithTheWolves', () => {
+  // 和后端 NightPlan 一致：白狼王跟狼队一起刀，没有自己单独的一步（自爆带人在白天）
+  assert.equal(isWolfTeam(role(10, '白狼王', '狼人', 'white_wolf_king')), true)
+  assert.equal(MECHANIC_LABELS.white_wolf_king, '白狼王')
+  const roles = new Map([
+    [16, role(16, '骑士', '好人', 'knight')],
+    [2, role(2, '女巫', '好人', 'witch')],
+    [10, role(10, '白狼王', '狼人', 'white_wolf_king')],
+    [6, role(6, '狼人', '狼人', 'wolf')],
+    [4, role(4, '守卫', '好人', 'guard')],
+    [1, role(1, '预言家', '好人', 'seer')],
+  ])
+  const steps = defaultNightOrder([16, 2, 10, 6, 4, 1].map((roleId) => ({ roleId, count: 1 })), roles)
+  assert.deepEqual(steps.map((step) => step.roleId), [4, 6, 2, 1, 16])
+  const kingOnly = defaultNightOrder([{ roleId: 10, count: 1 }, { roleId: 2, count: 1 }], roles)
+  assert.deepEqual(kingOnly.map((step) => step.roleId), [10, 2], '狼队只剩白狼王也有狼刀那一步')
+})

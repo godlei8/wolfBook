@@ -8,7 +8,7 @@
 
 **Tech Stack:** uni-app（Vue 3 `<script setup>`）、微信小程序；Node 内置测试运行器；微信开发者工具的 `wcsc` / `wcc` 编译检查。
 
-**Spec:** `docs/design/judge-auto-mode.md`（§4.4 夜里看到什么与零场外、§4.5 白天、§4.6 上警、§4.7 待办、§4.7b 对局记录、§4.8 网杀借鉴、§4.10 有法官模式、§6 小程序端）。原型画布：https://claude.ai/artifact/26tryPVskupYeWtP9Psnfg （各画板名对应下文视图）。后端接口以二期 A 为准（`CLAUDE.md` 电子法官一节）。
+**Spec:** `docs/design/judge-auto-mode.md`（§4.4 夜里看到什么与零场外、§4.5 白天、§4.6 上警、§4.7 待办、§4.7b 对局记录、§4.8 玩家操作界面、§4.10 有法官模式、§6 小程序端）。原型画布：https://claude.ai/artifact/26tryPVskupYeWtP9Psnfg （各画板名对应下文视图）。后端接口以二期 A 为准（`CLAUDE.md` 电子法官一节）。
 
 ## Global Constraints
 

@@ -40,7 +40,7 @@ export function seatTap(snapshot, seatNo) {
   if (!player) return { action: 'move', seatNo, confirm: '' }
   const swap = snapshot?.seatSwap?.outgoing?.seatNo === seatNo
     ? { action: 'cancel', seatNo, confirm: `撤回和 ${seatNo} 号的换座申请？` }
-    : { action: 'request', seatNo, confirm: `申请和 ${seatNo} 号 ${player.nickname || ''} 换座？对方 30 秒内同意才会换。` }
+    : { action: 'request', seatNo, confirm: `申请和 ${seatNo} 号 ${player.nickname || ''} 换座？` }
   if (!remove) return swap
   return { choices: [{ ...swap, label: swap.action === 'cancel' ? '撤回换座申请' : '申请换座' }, { ...remove, label: '请他离开' }] }
 }

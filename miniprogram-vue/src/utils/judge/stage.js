@@ -22,7 +22,31 @@ export function gameAreaStyle() {
 
 const NONE = { tappable: [], selected: 0, dimOthers: false }
 
-/** 这一阶段每个座位的标记：tag（左上角，警 / 票数 / PK）、能不能点、选中、变暗、正在发言、被放逐。 */
+/**
+ * 出局的人头像上的标签（用户给定）：怎么出局的，只读全场公开的对局记录 rounds，所有人看到的一样。
+ * 夜里出局只写「死亡」，不写死因；被开枪 / 自爆带走是「带走」；同一个人只记最早的一次
+ * （警上被带走的人昨夜已经死了，算昨夜死的）。只给已经出局的座位用，死讯没公布的人不会有标签。
+ */
+export function seatFates(snapshot) {
+  const fates = new Map()
+  const mark = (seat, label) => {
+    if (seat && !fates.has(seat)) fates.set(seat, label)
+  }
+  for (const round of snapshot?.rounds || []) {
+    for (const seat of round?.nightDeaths || []) mark(seat, '死亡')
+    for (const skill of round?.skills || []) {
+      if (skill.kind === 'self_destruct') mark(skill.actorSeatNo, '自爆')
+      else if (skill.kind === 'hunter_shot') mark(skill.targetSeatNo, '带走')
+      else if (skill.kind === 'martyr') mark(skill.targetSeatNo, '殉情')
+      else if (skill.kind === 'duel') mark(skill.result === 'wolf' ? skill.targetSeatNo : skill.actorSeatNo, '决斗')
+      else if (skill.kind === 'force_out') mark(skill.targetSeatNo || skill.actorSeatNo, '判罚')
+    }
+    for (const item of round?.exile || []) mark(item?.eliminatedSeatNo, '放逐')
+  }
+  return fates
+}
+
+/** 这一阶段每个座位的标记：tag（左上角，警 / 票数 / PK）、能不能点、选中、变暗、正在发言、被放逐。出局标签 fate 每个阶段都有。 */
 function phaseMarks(snapshot, view, selection) {
   const marks = { tags: new Map(), tagKind: '', speaking: 0, out: 0, ...NONE }
   if (view === 'sheriff') {
@@ -62,6 +86,7 @@ export function stageLayout(snapshot, view, { selection = 0, stageHeight = 0 } =
   const god = godSeats(snapshot)
   const marks = night ? null : phaseMarks(snapshot, view, selection)
   const sheriffSeat = snapshot?.sheriffSeatNo || 0
+  const fates = seatFates(snapshot)
   // 法官视角：在玩家的牌桌上叠加法官才看得到的标记（judge-desk.js）
   const judgeMarks = judgeSeatMarks(snapshot, view)
   const withJudge = (seat) => {
@@ -88,6 +113,8 @@ export function stageLayout(snapshot, view, { selection = 0, stageHeight = 0 } =
       avatar: player?.avatar || '',
       initial: (player?.nickname || '').slice(0, 1),
       dead,
+      // 出局的人头像上的标签：放逐 / 死亡 / 自爆 …（记录里找不到写「出局」）
+      fate: dead ? fates.get(seat.seatNo) || '出局' : '',
       sheriff: sheriffSeat === seat.seatNo,
       role: role?.roleShort || '',
       roleColor: role?.roleColor || '',
